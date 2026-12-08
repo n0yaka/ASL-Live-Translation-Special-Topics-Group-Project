@@ -1,0 +1,6 @@
+path: /home/noyaka/asl/asl_yolo/content/asl_yolo
+train: images/train
+val: images/val
+test: images/test
+nc: 26
+names: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']
