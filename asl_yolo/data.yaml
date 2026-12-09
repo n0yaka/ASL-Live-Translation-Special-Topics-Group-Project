@@ -1,4 +1,3 @@
-path: /home/noyaka/asl/asl_yolo/content/asl_yolo
 train: images/train
 val: images/val
 test: images/test
