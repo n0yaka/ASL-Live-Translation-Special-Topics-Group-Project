@@ -2,3 +2,5 @@
 __pycache__/
 *.zip
 runs/detect/
+asl_yolo_v2/
+models/
