@@ -1,0 +1,4 @@
+# Person 4 runtime dependencies only (text / audio / QA layer).
+# Nothing here pulls in cv2, torch or a GUI toolkit, so the team full-app freeze
+# in requirements.txt stays untouched. Install this file on top of it.
+pyttsx3==2.99

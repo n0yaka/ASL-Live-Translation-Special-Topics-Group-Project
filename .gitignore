@@ -4,3 +4,9 @@ __pycache__/
 runs/detect/
 asl_yolo_v2/
 models/
+
+# Person 4 local artefacts
+.pytest_cache/
+.ruff_cache/
+logs/*.csv
+*.log

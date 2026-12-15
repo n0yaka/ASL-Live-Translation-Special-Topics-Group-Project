@@ -1,0 +1,5 @@
+-r requirements-person4.txt
+
+pytest>=8
+# Turns a pyttsx3 hang into a red test instead of a stuck terminal.
+pytest-timeout>=2.3

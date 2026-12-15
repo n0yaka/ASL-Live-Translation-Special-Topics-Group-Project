@@ -1,0 +1,166 @@
+# Implementation notes and evidence log
+
+Everything below was run on this machine on 2026-12-07, not estimated.
+
+- OS: Windows 11 build 26300, Asia/Kuala_Lumpur
+- Python: **3.14.5** (`C:\Python314\python.exe`), virtual environment `.venv/`
+- `pyttsx3` **2.99**, backend **SAPI5** (Microsoft Hazel / Zira installed)
+- No CUDA in the project venv; this layer does not touch the GPU
+
+## 1. What is built
+
+| Deliverable | Source | Tests |
+| --- | --- | --- |
+| A — `WordBuilder` | `src/text_audio/word_builder.py` | 39 |
+| B — `TTSEngine` | `src/text_audio/tts_engine.py` | 9 |
+| Bridge — `SpeechController` (auto-speak rule) | `src/text_audio/speech_controller.py` | 12 (`test_speech_controller.py`) + 16 in `test_type_to_voice.py` |
+| C — tests + camera-free demo | `tests/` | — |
+| D — `BenchmarkLogger` | `src/qa/benchmark_logger.py` | 10 |
+| E — diagrams | `docs/architecture.md` | — |
+
+`pytest -q` → **86 passed** (last run 2026-12-15; most of the time is spawning real
+TTS worker processes). NumPy, OpenCV and the GUI toolkits are not needed to run any
+of it.
+
+## 2. Measured results
+
+### Hot path (the numbers the report needs)
+
+| Metric | Budget | Measured |
+| --- | --- | --- |
+| `WordBuilder.update()` mean | < 1 ms | **0.025 ms** real-time run, 0.0014 ms in a tight loop |
+| `WordBuilder.update()` p99 | < 1 ms | **0.006 ms** (20 000 iterations, A–Z cycling) |
+| `TTSEngine.speak()` p99 | < 5 ms | **0.468 ms** mean, **0.886 ms** worst case |
+| Demo loop FPS | ≥ 15 | **20.1 FPS** over 359 frames with audio live |
+| Frames ≥ 15 FPS | 100 % | **100 %**, min instant FPS 18.0 |
+| Word events spoken | — | `HELLO`, `WORLD` — one each, no repeats |
+
+The demo run produced `logs/demo.csv` (359 rows) and this summary:
+
+```
+ mean FPS            : 20.1
+ min FPS             : 18.0
+ 5th percentile FPS  : 18.3
+ frames >= 15 FPS    : 100.0 %
+ inference mean      : 0.03 ms
+ TTS dispatch p95    : 0.886 ms
+```
+
+`inference mean` there is the *word-builder* cost, because the demo has no model.
+When Person 3 wraps the real pipeline, the same logger reports the model's
+inference time without any change to the logger.
+
+### Cold-start costs (why they are off the hot path)
+
+| Step | Time |
+| --- | --- |
+| `import text_audio.tts_engine` | 8 ms (pyttsx3 is imported lazily, inside the worker) |
+| `TTSEngine()` constructor | ~15 ms (spawns the child, returns immediately) |
+| `pyttsx3.init()` + COM init **in the child** | 162 ms + 16 ms |
+| First audible word after `TTSEngine()` | ≈ 0.4 s (not on the caller's thread) |
+
+## 3. Runbook
+
+```bash
+# from the repo root, Windows
+.venv/Scripts/python.exe -m pytest -q                       # everything
+.venv/Scripts/python.exe -m pytest tests/test_word_builder.py -v
+.venv/Scripts/python.exe tests/mock_demo.py                 # 18 s, speaks aloud
+.venv/Scripts/python.exe tests/mock_demo.py --fast --quiet  # instant, silent
+.venv/Scripts/python.exe tests/mock_demo.py --interactive   # keyboard driven
+.venv/Scripts/python.exe tests/mock_demo.py --words "SIGN LANGUAGE" --tag good_light
+.venv/Scripts/python.exe tests/type_to_voice.py              # type letters; pause, Space or Enter speaks the whole word
+```
+
+`type_to_voice.py` reads one key at a time. Letters accumulate into one word (a
+double letter is easy: the 0.1 s gap between key presses counts as a reset). The
+whole word is spoken once when you pause for `--word-pause` seconds (default 1.2 s),
+or at once with Space / Enter. Raise `--word-pause` if you pause a lot between
+letters of the same word.
+
+`--interactive` keys: letter keys "hold" a sign, `Space` finishes the word,
+`Backspace` deletes a character, `Esc` lifts the hand out of frame, `q` quits.
+That mode is the one to record if the camera pipeline is not ready yet.
+
+## 4. Recording script for the individual demo video (≈ 2 min)
+
+1. **0:00–0:15 — context.** Show `docs/architecture.md` diagram 1. One sentence:
+   "I own everything between a recognised letter and a spoken word."
+2. **0:15–0:45 — the problem.** Run `pytest tests/test_word_builder.py -v` and let
+   the hold-timer / spam / double-letter tests pass on screen. Point at
+   `test_holding_one_letter_does_not_spam` and `test_hello_requires_both_doubles`:
+   these are the two rules that make the letters usable.
+3. **0:45–1:15 — live behaviour.** Run `mock_demo.py` (audio on). Narrate the bar:
+   hold fills to 100 %, letter commits, second `L` needs a gap, word closes after
+   2 s of no hand, and the word is spoken the moment it closes.
+4. **1:15–1:40 — why audio cannot stall video.** Show diagram 3, then run
+   `pytest tests/test_tts_engine.py -v` — specifically
+   `test_speak_returns_far_below_budget` (200 calls, p99 < 5 ms) and
+   `test_shutdown_is_clean_and_idempotent`.
+5. **1:40–2:00 — QA.** Show the CSV in Excel and the printed summary table. Say
+   what it is for: three lighting conditions × per-frame FPS and latency for the
+   evaluation chapter.
+
+Optional: `mock_demo.py --interactive` at the end, typing a word by hand, to prove
+it is not a pre-recorded animation.
+
+## 5. OS quirks (for the contribution log and report)
+
+**Windows — SAPI5.**
+`pyttsx3.init()` picks the SAPI5 driver and enumerates the installed Microsoft
+voices (`engine.getProperty("voices")`). COM has to be initialised on the thread
+that speaks; the worker calls `pythoncom.CoInitialize()` explicitly because
+pyttsx3 only sometimes does it for you, and the failure mode is a silent hang, not
+an exception.
+
+**Linux — espeak-ng.**
+`pyttsx3` needs the shared library, not just the Python package:
+
+```bash
+sudo apt install espeak-ng libespeak-ng1
+```
+
+Without it, `pyttsx3.init()` raises `OSError: libespeak.so.1: cannot open shared
+object file` — in our design that surfaces as `last_error()` on the engine and the
+app keeps running silently, which is the intended degradation. Voice quality is
+noticeably worse than SAPI5; for the demo video, record on Windows.
+
+**macOS.** `NSSpeechSynthesizer` is deprecated in recent macOS; pyttsx3 may raise
+`AttributeError`. Not tested here, and not required for the course.
+
+**Windows multiprocessing.** The start method is `spawn`, so `app.py` **must**
+guard its entry point:
+
+```python
+if __name__ == "__main__":
+    main()
+```
+
+Without it the child re-executes the module, opens a second window, and on Windows
+the process tree can loop. This is the one integration rule that breaks an app
+loudly, so it is called out in `03-interface-contract.md` too.
+
+**Antivirus / SmartScreen.** Spawning a Python child process on first run can
+trigger a Defender prompt on some machines; it is a false positive caused by
+`multiprocessing` creating `python.exe` again. Cached after the first run.
+
+## 6. What is left for integration (Persons 2 and 3)
+
+1. Person 2 emits `letter=None` (never `""`) and a `confidence`; Person 3 passes
+   both into `update(letter, timestamp, confidence=conf)`.
+2. Person 3 wires Person 4's layer through **`SpeechController`** (contract B2 in
+   `03-interface-contract.md`): construct `SpeechController(tts=TTSEngine())` inside
+   `main()`, call `event = speech.feed(det.letter, det.timestamp, confidence=det.confidence)`
+   for every camera frame, and call `speech.shutdown()` on window close. The controller
+   speaks a finished word once by itself (`event["spoken_word"]`); the GUI must **not**
+   call `tts.speak(completed_word)` as well. For keyboard input use
+   `speech.type_letter(ch, now)` plus `speech.tick(now)`; a "Finish word" button calls
+   `speech.finish_word()`. `WordBuilder.update()` and `TTSEngine.speak()` still work
+   directly if Person 3 prefers to own the wiring.
+3. Person 3 wraps the pipeline with `BenchmarkLogger` for the three lighting
+   conditions and hands over three CSVs.
+4. Agree the letter set with Person 1: **J and Z are motion letters**, so a static
+   bounding-box classifier cannot separate `J` from `I` or `Z` from an open hand.
+   Recommendation stands: 24 static classes (A–Y, minus J) and document the
+   limitation in the report (see `00-plan-review.md`, item B1).
+5. Nothing in this layer needs to change for any of the above.
