@@ -10,3 +10,4 @@ models/
 .ruff_cache/
 logs/*.csv
 *.log
+.venv-app/
