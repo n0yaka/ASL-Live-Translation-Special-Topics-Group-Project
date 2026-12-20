@@ -1,4 +1,4 @@
-"""Camera-path tests for SpeechController: a finished word is spoken automatically.
+"""Camera-path tests for SpeechController: letters and finished words are spoken.
 
 Frames are fed at a simulated 20 FPS with fake timestamps, so the test is
 instant and deterministic while exercising the same code path the GUI uses.
@@ -71,7 +71,7 @@ def _say(controller: SpeechController, word: str, start: float = 0.0):
     return first + silence, t
 
 
-def test_camera_letters_build_one_word_and_speak_it_only_when_finished() -> None:
+def test_camera_letters_are_spoken_then_the_word_once_when_finished() -> None:
     tts = FakeTTS()
     speech = SpeechController(tts=tts)
 
@@ -79,8 +79,8 @@ def test_camera_letters_build_one_word_and_speak_it_only_when_finished() -> None
     committed = [r["committed_letter"] for r in results if r["committed_letter"]]
     assert committed == ["H", "E", "L", "L", "O"]
     assert speech.get_sentence() == "HELLO"
-    # no letter was spoken on its own while the word was being built
-    assert tts.spoken == []
+    # each committed letter was spoken on its own while the word was built
+    assert tts.spoken == ["H", "E", "L", "L", "O"]
     assert all(r["spoken_word"] is None for r in results)
 
     # no hand for auto_space_time (5.0 s) -> the word closes and is spoken once
@@ -92,20 +92,21 @@ def test_camera_letters_build_one_word_and_speak_it_only_when_finished() -> None
     assert event["spoken_word"] == "HELLO"
     assert event["current_word"] == ""
     assert event["sentence"] == "HELLO "
-    assert tts.spoken == ["HELLO"]
+    assert tts.spoken == ["H", "E", "L", "L", "O", "HELLO"]
     assert speech.last_spoken_word == "HELLO"
 
     # more silence must not speak it a second time
     _run(speech, [None] * 30, t + SILENCE_FRAMES * FRAME + 1.0)
-    assert tts.spoken == ["HELLO"]
+    assert tts.spoken == ["H", "E", "L", "L", "O", "HELLO"]
 
 
-def test_two_words_are_spoken_in_order_as_whole_words() -> None:
+def test_two_words_each_speak_their_letters_then_the_whole_word() -> None:
     tts = FakeTTS()
     speech = SpeechController(tts=tts)
     _, t = _say(speech, "HELLO")
     _, t = _say(speech, "WORLD", t)
-    assert tts.spoken == ["HELLO", "WORLD"]
+    assert tts.spoken == ["H", "E", "L", "L", "O", "HELLO",
+                          "W", "O", "R", "L", "D", "WORLD"]
     assert speech.get_sentence() == "HELLO WORLD "
     assert speech.builder.current_word == ""
 
@@ -114,12 +115,13 @@ def test_manual_finish_speaks_a_camera_built_word_immediately() -> None:
     tts = FakeTTS()
     speech = SpeechController(tts=tts)
     _spell(speech, "HI")  # word built, auto-space has not elapsed yet
+    assert tts.spoken == ["H", "I"]
 
     assert speech.finish_word() == "HI"
-    assert tts.spoken == ["HI"]
+    assert tts.spoken == ["H", "I", "HI"]
     assert speech.get_sentence() == "HI "
     assert speech.finish_word() is None      # nothing left to finish
-    assert tts.spoken == ["HI"]
+    assert tts.spoken == ["H", "I", "HI"]
     assert speech.last_spoken_word == "HI"
 
 
@@ -144,7 +146,7 @@ def test_camera_path_does_not_depend_on_tick() -> None:
     speech = SpeechController(tts=tts)
     _spell(speech, "HI")
     assert speech.tick(10_000.0) is None
-    assert tts.spoken == []
+    assert tts.spoken == ["H", "I"]
 
 
 def test_builder_config_is_honoured() -> None:
@@ -153,7 +155,7 @@ def test_builder_config_is_honoured() -> None:
     _, t = _spell(speech, "HI")
     silence, _ = _run(speech, [None] * 15, t)  # 0.75 s of silence > 0.5 s
     assert [r["spoken_word"] for r in silence if r["spoken_word"]] == ["HI"]
-    assert tts.spoken == ["HI"]
+    assert tts.spoken == ["H", "I", "HI"]
 
 
 def test_enable_toggle_editing_and_shutdown_are_delegated_to_the_engine() -> None:
@@ -185,8 +187,8 @@ def test_confidence_gate_is_passed_through() -> None:
 
 
 @pytest.mark.parametrize("word", ["A", "HELLO", "WORLD", "ZEBRA"])
-def test_various_words_are_spoken_whole(word: str) -> None:
+def test_various_words_speak_every_letter_then_the_whole_word(word: str) -> None:
     tts = FakeTTS()
     speech = SpeechController(tts=tts)
     _say(speech, word)
-    assert tts.spoken == [word]
+    assert tts.spoken == [*word, word]

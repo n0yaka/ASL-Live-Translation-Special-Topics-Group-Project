@@ -128,10 +128,10 @@ Constraints Person 3 must honour (not optional):
 
 ## 3b. Person 4 → Person 3, contract B2: `SpeechController` — when a word is spoken
 
-The rule *"a finished word is spoken once, as a whole"* lives in the library, not in
-the GUI. `SpeechController` wraps one `WordBuilder` and one `TTSEngine` and owns the
-`tts.speak()` call. The mock demo, the terminal demo and the GUI all drive this same
-class, so they behave identically.
+The rule *"each committed camera letter is spoken once, then a finished word is spoken
+once as a whole"* lives in the library, not in the GUI. `SpeechController` wraps one
+`WordBuilder` and one `TTSEngine` and owns the `tts.speak()` calls. The mock demo, the
+terminal demo and the GUI all mirror this behaviour.
 
 ```python
 class SpeechEngine(Protocol):          # anything with this shape is accepted
@@ -167,17 +167,21 @@ Rules:
 
 - **Camera path.** Call `feed(letter, det.timestamp, confidence=det.confidence)` every
   frame instead of `word_builder.update()`. It returns the six `WordBuilder` keys
-  **plus `spoken_word: str | None`**. When a word finishes — auto-space after
-  `auto_space_time` (5.0 s) of no hand — the controller calls `tts.speak(word)` once,
-  on that frame, and reports it in `spoken_word` (same frame as `completed_word`).
-  **Do not also call `tts.speak(completed_word)` in the GUI**; that would speak each
-  word twice.
+  **plus `spoken_word: str | None`**. On the frame where `committed_letter` is set,
+  the controller calls `tts.speak(committed_letter)` once as immediate feedback; that
+  letter is not reported in `spoken_word`. When a word finishes — auto-space after
+  `auto_space_time` (5.0 s) of no hand — the controller then calls `tts.speak(word)`
+  once, on that frame, and reports it in `spoken_word` (same frame as
+  `completed_word`). For `HELLO` the speech calls are `H`, `E`, `L`, `L`, `O`, then
+  `HELLO`. **Do not call `tts.speak()` for `committed_letter`, `completed_word` or
+  `spoken_word` in the GUI**; that would speak them twice.
 - **Keyboard path.** `type_letter("h", now)` adds a letter immediately (the hold is
   simulated, there is no camera). Call `tick(now)` once per GUI tick: when
   `now - last_typed_at >= word_pause` (default 1.2 s) the finished word is spoken
   once and `tick()` returns it, else `None`. `finish_word()` (Space / Enter / Finish
   button) closes and speaks the current word at once and returns it. `type_letter`
-  returns the six `WordBuilder` keys plus `spoken_word=None`.
+  returns the six `WordBuilder` keys plus `spoken_word=None`. The keyboard path still
+  speaks only the finished word, not each typed letter.
 - **The two timers are independent.** `tick()` never closes a camera-built word;
   a camera word closes only by auto-space or `finish_word()`.
 - `finish_word()` works for both paths (`WordBuilder.add_space()` → speak the result
@@ -243,7 +247,7 @@ main()
         det   = P2.step()
         event = speech.feed(det.letter, det.timestamp, confidence=det.confidence)
         UI update from event (sentence, current_word, hold_progress, ...)
-        # the controller speaks event["spoken_word"] itself; do not call tts.speak again
+        # the controller speaks committed_letter and event["spoken_word"] itself
         logger.record(...)
       on close:
         logger.to_csv(...)
@@ -256,9 +260,9 @@ into a half-built model. Shutdown in reverse: stop producing `speak()` calls, th
 then release the camera.
 
 `WordBuilder.update()` and `TTSEngine.speak()` remain available if Person 3 prefers to own the
-wiring; then Person 3 must call `tts.speak(completed_word)` on the `completed_word` frame itself
-(see contract B). Using `SpeechController.feed()` instead is the recommended path and is what the
-demos use.
+wiring; then Person 3 must call `tts.speak(committed_letter)` on the `committed_letter` frame and
+`tts.speak(completed_word)` on the `completed_word` frame itself (see contract B). Using
+`SpeechController.feed()` instead is the recommended path and is what the demos use.
 
 ---
 
@@ -268,3 +272,4 @@ demos use.
 | --- | --- | --- |
 | 2026-12-07 | v1 created: added optional `confidence`, defined `backspace`/`clear` return, named the `__main__` guard constraint, fixed letter-ownership split | P4 (pending P2/P3 confirm) |
 | 2026-12-15 | v1.1 added contract B2 `SpeechController`: the auto-speak rule (a finished camera word is spoken once on the `completed_word` frame; a typed word is spoken after `word_pause` idle) lives in this class, so the GUI only calls `feed()` / `type_letter()` + `tick()` and must not call `tts.speak(completed_word)` itself | P4 |
+| 2026-12-20 | v1.2 camera path voices each committed letter on its commit frame, then the whole finished word once; `spoken_word` still reports only the word. Keyboard path unchanged | P4 |

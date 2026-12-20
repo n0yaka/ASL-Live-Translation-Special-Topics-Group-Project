@@ -6,7 +6,7 @@ Course project (WIG3007). This repository holds the **text, audio and QA** layer
 | --- | --- |
 | `src/text_audio/word_builder.py` | Letters → words → sentences, with hold confirmation, duplicate cooldown, auto-space |
 | `src/text_audio/tts_engine.py` | Offline, non-blocking speech, isolated in its own worker so the video loop never stalls |
-| `src/text_audio/speech_controller.py` | The rule Person 3 imports: a finished word is spoken once, as a whole word. `feed()` on every camera frame; `type_letter()` + `tick()` for keyboard input |
+| `src/text_audio/speech_controller.py` | The rule Person 3 imports: each committed camera letter is voiced, then the finished word is spoken once as a whole. `feed()` on every camera frame; `type_letter()` + `tick()` for keyboard input (whole word only) |
 | `src/qa/benchmark_logger.py` | Per-frame profiling, CSV export, report summary table |
 | `tests/` | Unit tests with injected timestamps, plus `mock_demo.py` and `type_to_voice.py` |
 
@@ -59,7 +59,7 @@ at `runs/yolov8n_v2/weights/best.pt`.
 | C — tests + camera-free demo | `tests/` | done, `mock_demo.py` runs end to end; `type_to_voice.py` speaks typed words, 16 tests |
 | D — QA benchmark harness | `src/qa/benchmark_logger.py` | done, 10 tests, writes CSV |
 | E — architecture diagrams | `docs/architecture.md` | done, 3 Mermaid diagrams |
-| Integration — app hookup | `main.py`, `tests/test_main_integration.py` | done: controller replaces the frame-count hold; 3 camera-free wiring tests; 89 passed |
+| Integration — app hookup | `main.py`, `tests/test_main_integration.py` | done: controller replaces the frame-count hold; 3 camera-free wiring tests; 90 passed |
 
 Measured on this machine: `update()` p99 **0.006 ms**, `speak()` max **0.886 ms**, demo held
 **20.1 FPS** with audio live. Details and the recording script are in

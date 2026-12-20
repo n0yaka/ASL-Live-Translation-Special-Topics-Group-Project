@@ -3,7 +3,7 @@
 The real ``SpeechController`` / ``WordBuilder`` are kept and only the camera,
 YOLO model, overlay renderer and TTS engine are replaced.  This checks the
 Person 3 <-> Person 4 glue: one feed per frame, the displayed sentence and
-progress bar come from the word builder, a finished word is spoken once, the
+progress bar come from the word builder, each letter and finished word is spoken once, the
 keys act on the same builder, and the TTS worker is shut down on exit.
 
 Runs in the Person 4 environment (no OpenCV, torch or numpy needed).
@@ -233,7 +233,7 @@ def _fresh_fakes():
 
 
 # --------------------------------------------------------------------- tests
-def test_camera_letters_build_word_and_speak_it_once_after_auto_space():
+def test_camera_letters_are_spoken_then_word_once_after_auto_space():
     scenario = _Scenario([])
     # 34 raw frames per letter at 20 FPS: the voter needs 6 votes to settle,
     # then WordBuilder holds for 0.8 s. 130 empty frames = 6.5 s of no hand.
@@ -249,7 +249,7 @@ def test_camera_letters_build_word_and_speak_it_once_after_auto_space():
 
     tts = _FakeTTS.instances[0]
     ui = _FakeUI.instances[0]
-    assert tts.spoken == ["HI"]                  # whole word, once
+    assert tts.spoken == ["H", "I", "HI"]        # each letter, then whole word once
     assert tts.shutdown_calls == 1
     assert scenario.released and scenario.windows_destroyed == 1
 
@@ -280,7 +280,7 @@ def test_space_backspace_clear_act_on_the_same_builder_and_speak_once():
 
     tts = _FakeTTS.instances[0]
     ui = _FakeUI.instances[0]
-    assert tts.spoken == ["HI"]           # not spoken twice, not auto-spaced again
+    assert tts.spoken == ["H", "I", "HI"]  # letters once each, word once on Space
     assert tts.shutdown_calls == 1
 
     sentences = [r["sentence"] for r in ui.renders]

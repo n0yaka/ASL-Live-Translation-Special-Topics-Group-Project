@@ -5,9 +5,10 @@ call ``tts.speak(...)``". :class:`SpeechController` owns that rule in one place,
 so the same behaviour holds in every front end:
 
 * **Camera path** -- one :meth:`SpeechController.feed` call per processed video
-  frame. ``WordBuilder`` closes a word after ``auto_space_time`` seconds with no
-  hand (default 5.0 s) and the controller speaks that word **as a whole**
-  immediately. ``tts.speak`` never blocks, so this stays inside the frame budget.
+  frame. Each letter that ``WordBuilder`` commits is spoken immediately as
+  feedback. When the word closes after ``auto_space_time`` seconds with no hand
+  (default 5.0 s), the controller then speaks the complete word **as a whole**.
+  ``tts.speak`` never blocks, so this stays inside the frame budget.
 * **Keyboard path** -- one :meth:`SpeechController.type_letter` call per key
   press. Each key is seen as a held sign (simulated hold time), and the word is
   spoken **as a whole** after ``word_pause`` seconds without a key press
@@ -116,7 +117,7 @@ class TypingSession:
 
 
 class SpeechController:
-    """Builds text and speaks every completed word automatically.
+    """Builds text and speaks committed letters and completed words automatically.
 
     One controller belongs to the GUI thread (the owner of the ``WordBuilder``).
     The speech engine itself does its work in a separate worker, so
@@ -156,7 +157,7 @@ class SpeechController:
         *,
         confidence: float = 1.0,
     ) -> dict:
-        """Process one camera frame; speak the word if it was just finished.
+        """Process one camera frame; speak a committed letter and a finished word.
 
         Args:
             detected_letter: Single letter ``"A"``-``"Z"`` or ``None`` for no hand.
@@ -168,14 +169,20 @@ class SpeechController:
             The six ``WordBuilder.update`` keys (``sentence``, ``current_word``,
             ``candidate_letter``, ``hold_progress``, ``committed_letter``,
             ``completed_word``) plus ``spoken_word``: the word that was handed
-            to the speech engine on this frame, or ``None``.
+            to the speech engine on this frame, or ``None``. A committed letter
+            is also handed to the speech engine immediately, but only the word
+            is reported in ``spoken_word``.
 
-        A word is spoken once, on the single frame where ``completed_word`` is
-        set (after ``auto_space_time`` with no hand, default 5.0 s, or after a
-        manual :meth:`finish_word` on the previous frame). Individual letters
-        are never spoken.
+        Each committed letter is spoken once, on its commit frame. A completed
+        word is then spoken once, on the single frame where ``completed_word``
+        is set (after ``auto_space_time`` with no hand, default 5.0 s, or after
+        a manual :meth:`finish_word` on the previous frame). For ``HELLO`` the
+        speech calls are ``H``, ``E``, ``L``, ``L``, ``O``, then ``HELLO``.
         """
         result = self.builder.update(detected_letter, timestamp, confidence=confidence)
+        committed = result["committed_letter"]
+        if committed:
+            self.tts.speak(str(committed))
         completed = result["completed_word"]
         spoken: str | None = None
         if completed:

@@ -2,9 +2,10 @@
 """Interactive proof that the text/audio layer works, with no camera and no GUI.
 
 It feeds a synthetic 20 FPS letter stream into :class:`WordBuilder`, draws the
-hold-progress bar a real UI would draw, and speaks each finished word through
-:class:`TTSEngine`. Everything is also recorded by :class:`BenchmarkLogger`, so
-one run produces the CSV and the summary table for the report.
+hold-progress bar a real UI would draw, and speaks each committed letter and
+then each finished word through :class:`TTSEngine`. Everything is also recorded
+by :class:`BenchmarkLogger`, so one run produces the CSV and the summary table
+for the report.
 
 Examples::
 
@@ -48,7 +49,7 @@ def build_segments(
     text: str,
     hold: float = 0.95,
     gap: float = 0.40,
-    space_wait: float = 2.40,
+    space_wait: float = 5.40,
 ) -> list[tuple[float, str | None]]:
     """Turn a target string into ``(duration, letter)`` segments.
 
@@ -150,7 +151,13 @@ class KeyPoller:
 
 
 def run_scripted(args: argparse.Namespace, builder: WordBuilder, tts: TTSEngine) -> int:
-    segments = build_segments(args.words, hold=args.hold)
+    # Leave 0.4 s on top of the builder's auto-space pause so the word closes
+    # before the synthetic hand appears again.
+    segments = build_segments(
+        args.words,
+        hold=args.hold,
+        space_wait=args.auto_space_time + 0.4,
+    )
     total = sum(duration for duration, _ in segments)
     fps = args.fps
     line = LiveLine()
@@ -300,10 +307,15 @@ def _speak(word: str, tts: TTSEngine, samples: list[float]) -> float:
 
 
 def _speak_if_needed(state: dict, tts: TTSEngine, samples: list[float]) -> float | None:
+    elapsed: float | None = None
+    letter = state["committed_letter"]
+    if letter:
+        elapsed = _speak(str(letter), tts, samples)
     word = state["completed_word"]
     if word:
-        return _speak(str(word), tts, samples)
-    return None
+        word_elapsed = _speak(str(word), tts, samples)
+        elapsed = word_elapsed if elapsed is None else elapsed + word_elapsed
+    return elapsed
 
 
 def _status(state: dict, fps: float, frames: int, now: float) -> str:

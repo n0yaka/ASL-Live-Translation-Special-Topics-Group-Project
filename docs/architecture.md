@@ -44,17 +44,17 @@ flowchart LR
 
     APP -->|"feed(letter, timestamp, confidence)<br/>returns state + spoken_word"| SC
     SC -->|"update()"| WB
-    SC -->|"speak(completed_word)<br/>only when a word finishes"| TTS
+    SC -->|"speak(committed_letter) on commit,<br/>then speak(completed_word) once"| TTS
     SC -->|"state: sentence, current_word,<br/>hold_progress, committed_letter,<br/>completed_word, spoken_word"| RENDER
     APP -->|"record(frame_ts, inference_ms,<br/>tts_dispatch_ms)"| QA
     QA -->|"summary() / to_csv()"| REPORT["Evaluation chapter<br/>FPS table, latency table"]
 ```
 
-The single most important line is `SC -->|speak(completed_word)| TTS`: speech is
-triggered by a *word event*, not by a timer, not by the GUI refreshing and not by the
-GUI code deciding when to speak. `SpeechController` (contract B2 in
-`03-interface-contract.md`) makes that call, so the GUI, the mock demo and the
-terminal demo all speak at the same moment.
+The single most important line is `SC -> TTS`: speech is triggered by builder events,
+not by a timer, not by the GUI refreshing and not by the GUI code deciding when to
+speak. `SpeechController` (contract B2 in `03-interface-contract.md`) voices each
+`committed_letter` on its commit frame, then the whole `completed_word` once when the
+word finishes. The keyboard path still speaks only the finished word.
 
 **Data contract in one table** (full version in
 [`03-interface-contract.md`](03-interface-contract.md)):
@@ -64,7 +64,7 @@ terminal demo all speak at the same moment.
 | Person 2 | `Detection(frame_index, timestamp, letter: str \| None, confidence: float, bbox, fps)` | Person 3 | every frame |
 | Person 3 | `SpeechController.feed(letter, timestamp, confidence=…)` | Person 4 | every frame |
 | Person 4 | `dict(sentence, current_word, candidate_letter, hold_progress, committed_letter, completed_word, spoken_word)` | Person 3 UI | every frame |
-| Person 4 | `TTSEngine.speak(word)` (called by `SpeechController` on `completed_word`, or by `finish_word()`, or after `word_pause` idle on the typing path) | audio device | once per finished word |
+| Person 4 | `TTSEngine.speak(text)` (called by `SpeechController` for `committed_letter`, then `completed_word`; or by `finish_word()`, or after `word_pause` idle on the typing path) | audio device | once per committed camera letter + once per finished word |
 | Person 3 | `BenchmarkLogger.record(...)` | Person 4 CSV | every frame |
 
 ---
@@ -117,10 +117,10 @@ Reading it as three rules:
 | Auto-space | `auto_space_time` | 5.0 s | words need boundaries without a keyboard, with time to pause between letters |
 
 `Composing` is where `backspace()`, `clear()` and `add_space()` act from the GUI;
-they are manual events, not part of the automatic flow. `SpeechController`
-listens only to the `completed_word` event (emitted on the auto-space transition),
-or to its own `finish_word()` / `word_pause` timer, so a word is spoken exactly once
-when it finishes.
+they are manual events, not part of the automatic flow. `SpeechController` voices
+each `committed_letter` event, then the `completed_word` event (emitted on the
+auto-space transition), or its own `finish_word()` / `word_pause` timer, so each
+letter and each finished word is spoken exactly once.
 
 ---
 
@@ -138,7 +138,7 @@ sequenceDiagram
     participant W as TTS worker process<br/>(owns pyttsx3 + COM)
     participant SPK as SAPI5 / espeak-ng
 
-    Note over GUI: SpeechController.feed() detects<br/>the finished word and calls speak(word)
+    Note over GUI: SpeechController.feed() voices each committed letter,<br/>then on a finished word calls speak(word)
     GUI->>Q: put_nowait(("say", word, interrupt=True))
     Note over GUI: returns in ~0.5 ms,<br/>never blocks, never raises
     Q-->>W: get(timeout=0.05)

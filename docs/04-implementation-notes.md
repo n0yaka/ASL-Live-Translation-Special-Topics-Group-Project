@@ -18,7 +18,7 @@ Everything below was run on this machine on 2026-12-07, not estimated.
 | D — `BenchmarkLogger` | `src/qa/benchmark_logger.py` | 10 |
 | E — diagrams | `docs/architecture.md` | — |
 
-`pytest -q` → **86 passed** (last run 2026-12-15; most of the time is spawning real
+`pytest -q` → **90 passed** (last run 2026-12-20; most of the time is spawning real
 TTS worker processes). NumPy, OpenCV and the GUI toolkits are not needed to run any
 of it.
 
@@ -28,22 +28,24 @@ of it.
 
 | Metric | Budget | Measured |
 | --- | --- | --- |
-| `WordBuilder.update()` mean | < 1 ms | **0.025 ms** real-time run, 0.0014 ms in a tight loop |
+| `WordBuilder.update()` mean | < 1 ms | **0.030 ms** real-time run, 0.0014 ms in a tight loop |
 | `WordBuilder.update()` p99 | < 1 ms | **0.006 ms** (20 000 iterations, A–Z cycling) |
 | `TTSEngine.speak()` p99 | < 5 ms | **0.468 ms** mean, **0.886 ms** worst case |
-| Demo loop FPS | ≥ 15 | **20.1 FPS** over 359 frames with audio live |
-| Frames ≥ 15 FPS | 100 % | **100 %**, min instant FPS 18.0 |
+| Demo loop FPS | ≥ 15 | **20.1 FPS** over 480 frames with audio live |
+| Frames ≥ 15 FPS | 100 % | **100 %**, min instant FPS 17.9 |
+| Camera-style feedback | — | `H E L L O HELLO W O R L D WORLD` — 12 utterances, no repeats |
 | Word events spoken | — | `HELLO`, `WORLD` — one each, no repeats |
 
 The demo run produced `logs/demo.csv` (359 rows) and this summary:
 
 ```
  mean FPS            : 20.1
- min FPS             : 18.0
+ min FPS             : 17.9
  5th percentile FPS  : 18.3
  frames >= 15 FPS    : 100.0 %
  inference mean      : 0.03 ms
- TTS dispatch p95    : 0.886 ms
+ TTS dispatch p95    : 1.060 ms
+ TTS utterances      : 12
 ```
 
 `inference mean` there is the *word-builder* cost, because the demo has no model.
@@ -91,8 +93,8 @@ That mode is the one to record if the camera pipeline is not ready yet.
    `test_holding_one_letter_does_not_spam` and `test_hello_requires_both_doubles`:
    these are the two rules that make the letters usable.
 3. **0:45–1:15 — live behaviour.** Run `mock_demo.py` (audio on). Narrate the bar:
-   hold fills to 100 %, letter commits, second `L` needs a gap, word closes after
-   5 s of no hand, and the word is spoken the moment it closes.
+   hold fills to 100 %, the committed letter is spoken, second `L` needs a gap,
+   the word closes after 5 s of no hand, and the whole word is then spoken.
 4. **1:15–1:40 — why audio cannot stall video.** Show diagram 3, then run
    `pytest tests/test_tts_engine.py -v` — specifically
    `test_speak_returns_far_below_budget` (200 calls, p99 < 5 ms) and
@@ -152,8 +154,9 @@ trigger a Defender prompt on some machines; it is a false positive caused by
    `03-interface-contract.md`): construct `SpeechController(tts=TTSEngine())` inside
    `main()`, call `event = speech.feed(det.letter, det.timestamp, confidence=det.confidence)`
    for every camera frame, and call `speech.shutdown()` on window close. The controller
-   speaks a finished word once by itself (`event["spoken_word"]`); the GUI must **not**
-   call `tts.speak(completed_word)` as well. For keyboard input use
+   voices each committed letter immediately, then speaks the finished word once by
+   itself (`event["spoken_word"]`); the GUI must **not** call `tts.speak()` for either.
+   For keyboard input use
    `speech.type_letter(ch, now)` plus `speech.tick(now)`; a "Finish word" button calls
    `speech.finish_word()`. `WordBuilder.update()` and `TTSEngine.speak()` still work
    directly if Person 3 prefers to own the wiring.
@@ -170,8 +173,9 @@ trigger a Defender prompt on some machines; it is a false positive caused by
 `main.py` from `origin/feat/integrate-pipeline` now calls the real
 `SpeechController(tts=TTSEngine())` inside `main()`. Its old 12-frame hold counter and
 its own sentence string were removed, so hold timing, duplicate protection,
-auto-space, backspace and clear all happen in `WordBuilder`, and a finished word is
-spoken once by the controller.
+auto-space, backspace and clear all happen in `WordBuilder`. Each committed camera
+letter is voiced immediately and a finished word is then spoken once by the
+controller.
 
 - Every camera frame feeds the anti-flicker `stable_label` (never the raw display
   label), with the frame timestamp and the last known confidence for that label.
@@ -181,8 +185,9 @@ spoken once by the controller.
 - `speech.shutdown()`, `cap.release()` and `cv2.destroyAllWindows()` run in `finally`.
 - `tests/test_main_integration.py` replaces the camera, YOLO model, overlay and TTS
   worker with fakes, then runs the real `main()` with the real stabilizer and Person 4
-  code. It checks one speak per finished word, Space/Backspace/C behaviour, that the
-  displayed sentence and hold progress come from the controller, and shutdown.
+   code. It checks each letter is spoken once and then the whole word once,
+   Space/Backspace/C behaviour, that the displayed sentence and hold progress come
+   from the controller, and shutdown.
 - Verified on Windows: 90 passed in both the Person 4 `.venv` and the team
   `.venv-app` after installing `requirements-person4-dev.txt` there. The earlier
   integration baseline was 89 before the new timing test. A live camera and the
@@ -192,5 +197,14 @@ spoken once by the controller.
   `WordBuilder`, the mock demo and `AUTO_SPACE_TIME` in `main.py` are now 5.0 s;
   `mock_demo.py --auto-space-time` and `WordBuilder(auto_space_time=...)` still
   override it. The keyboard path's separate `word_pause` (1.2 s) is unchanged.
+- **Camera feedback voices letters, then the word.** After the user asked to hear
+  `H E L L O` followed by `HELLO`, `SpeechController.feed()` now calls
+  `tts.speak(committed_letter)` on each commit frame and then `tts.speak(word)` once
+  on the `completed_word` frame. `spoken_word` still reports only the word, and the
+  keyboard path is unchanged. The mock demo mirrors this: its scripted silence is
+  now `auto_space_time + 0.4 s`, so it actually closes and voices both `HELLO` and
+  `WORLD`. Both `--fast --quiet` and a live-audio run showed 12 utterances and
+  sentence `'HELLO WORLD '`; the live run held **20.1 FPS over 480 frames**, with
+  TTS dispatch p95/max **1.060 ms** and all **90 tests passing**.
 - Still open: `BenchmarkLogger` is not wired into `main.py`; its three lighting CSVs
   remain a Person 3/QA hookup.
