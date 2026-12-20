@@ -49,7 +49,7 @@ def build_segments(
     text: str,
     hold: float = 0.95,
     gap: float = 0.40,
-    space_wait: float = 5.40,
+    space_wait: float = 10.40,
 ) -> list[tuple[float, str | None]]:
     """Turn a target string into ``(duration, letter)`` segments.
 
@@ -321,10 +321,12 @@ def _speak_if_needed(state: dict, tts: TTSEngine, samples: list[float]) -> float
 def _status(state: dict, fps: float, frames: int, now: float) -> str:
     measured = frames / now if now > 0 else fps
     candidate = state["candidate_letter"] or "-"
+    remaining = state["auto_space_remaining"]
+    countdown = f" space:{remaining:4.1f}s" if remaining > 0.0 else ""
     return (
         f"{measured:4.1f} fps {bar(state['hold_progress'])} "
         f"{state['hold_progress'] * 100:3.0f}% cand:{candidate:<2} "
-        f"word:{state['current_word']!r:<8} | {state['sentence']}"
+        f"word:{state['current_word']!r:<8}{countdown} | {state['sentence']}"
     )
 
 
@@ -408,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hardware", default=None, help="hardware note for the CSV header")
     parser.add_argument("--hold-time", type=float, default=0.8,
                         help="WordBuilder hold confirmation time")
-    parser.add_argument("--auto-space-time", type=float, default=5.0)
+    parser.add_argument("--auto-space-time", type=float, default=10.0)
     args = parser.parse_args(argv)
 
     tts = TTSEngine(rate=170, enabled=not (args.mute or args.fast))

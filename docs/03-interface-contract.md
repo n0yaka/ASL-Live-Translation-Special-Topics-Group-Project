@@ -42,7 +42,7 @@ Final signature (the handoff's, plus one additive keyword-only parameter):
 ```python
 class WordBuilder:
     def __init__(self, hold_time: float = 0.8, cooldown: float = 1.5,
-                 auto_space_time: float = 5.0, enable_auto_space: bool = True,
+                 auto_space_time: float = 10.0, enable_auto_space: bool = True,
                  min_confidence: float = 0.35) -> None: ...
 
     def update(self, detected_letter: str | None, timestamp: float | None = None, *,
@@ -59,7 +59,7 @@ class WordBuilder:
     def set_auto_space(self, enabled: bool, seconds: float | None = None) -> None: ...
 ```
 
-`update()` returns exactly these six keys:
+`update()` returns exactly these seven keys:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -69,6 +69,7 @@ class WordBuilder:
 | `hold_progress` | `float` | `0.0`–`1.0`, for the UI bar |
 | `committed_letter` | `str \| None` | Non-`None` for exactly one call |
 | `completed_word` | `str \| None` | Non-`None` for exactly one call |
+| `auto_space_remaining` | `float` | Seconds left before auto-space closes the word; `0.0` when no countdown is running |
 
 Resolution of the previously undefined points:
 
@@ -166,11 +167,11 @@ class SpeechController:
 Rules:
 
 - **Camera path.** Call `feed(letter, det.timestamp, confidence=det.confidence)` every
-  frame instead of `word_builder.update()`. It returns the six `WordBuilder` keys
+  frame instead of `word_builder.update()`. It returns the seven `WordBuilder` keys
   **plus `spoken_word: str | None`**. On the frame where `committed_letter` is set,
   the controller calls `tts.speak(committed_letter)` once as immediate feedback; that
   letter is not reported in `spoken_word`. When a word finishes — auto-space after
-  `auto_space_time` (5.0 s) of no hand — the controller then calls `tts.speak(word)`
+  `auto_space_time` (10.0 s) of no hand — the controller then calls `tts.speak(word)`
   once, on that frame, and reports it in `spoken_word` (same frame as
   `completed_word`). For `HELLO` the speech calls are `H`, `E`, `L`, `L`, `O`, then
   `HELLO`. **Do not call `tts.speak()` for `committed_letter`, `completed_word` or
@@ -180,7 +181,7 @@ Rules:
   `now - last_typed_at >= word_pause` (default 1.2 s) the finished word is spoken
   once and `tick()` returns it, else `None`. `finish_word()` (Space / Enter / Finish
   button) closes and speaks the current word at once and returns it. `type_letter`
-  returns the six `WordBuilder` keys plus `spoken_word=None`. The keyboard path still
+  returns the `WordBuilder` keys plus `spoken_word=None`. The keyboard path still
   speaks only the finished word, not each typed letter.
 - **The two timers are independent.** `tick()` never closes a camera-built word;
   a camera word closes only by auto-space or `finish_word()`.
@@ -189,6 +190,13 @@ Rules:
 - `backspace()`, `clear()`, `get_sentence()` pass straight through to `WordBuilder`;
   `set_enabled()`, `is_enabled()`, `last_spoken_word` and `shutdown()` pass through
   to `TTSEngine`. `shutdown()` is idempotent.
+- **Auto-space countdown.** `auto_space_remaining` is the builder's live time left
+  (`auto_space_time` minus the no-hand elapsed time, rounded to frame timestamps).
+  It is `0.0` when the switch is disabled, the current word is empty, or a hand is
+  present, and resets to the full timeout when the hand leaves again. The countdown
+  begins on the caller's first consecutive `None` frame: with the anti-flicker
+  stabilizer in `main.py`, that is about 0.3 s after the last raw hand frame, so the
+  word closes about `auto_space_time + 0.3 s` after the hand actually leaves.
 - **One owner, GUI thread only** (same rule as `WordBuilder`). Every call is
   non-blocking: the only audio call is `TTSEngine.speak()`.
 - If `tts` is omitted a default `TTSEngine()` is created — still do that inside
@@ -202,7 +210,7 @@ speech = SpeechController(tts=TTSEngine())            # inside main()
 
 # each camera frame
 event = speech.feed(det.letter, det.timestamp, confidence=det.confidence)
-ui.show(event)                                        # sentence, current_word, hold_progress, ...
+ui.show(event)                                        # sentence, hold_progress, auto_space_remaining, ...
 if event["spoken_word"]:
     pass                                              # already sent to TTS; nothing to do
 
@@ -273,3 +281,4 @@ wiring; then Person 3 must call `tts.speak(committed_letter)` on the `committed_
 | 2026-12-07 | v1 created: added optional `confidence`, defined `backspace`/`clear` return, named the `__main__` guard constraint, fixed letter-ownership split | P4 (pending P2/P3 confirm) |
 | 2026-12-15 | v1.1 added contract B2 `SpeechController`: the auto-speak rule (a finished camera word is spoken once on the `completed_word` frame; a typed word is spoken after `word_pause` idle) lives in this class, so the GUI only calls `feed()` / `type_letter()` + `tick()` and must not call `tts.speak(completed_word)` itself | P4 |
 | 2026-12-20 | v1.2 camera path voices each committed letter on its commit frame, then the whole finished word once; `spoken_word` still reports only the word. Keyboard path unchanged | P4 |
+| 2026-12-20 | v1.3 auto-space default widened from 5.0 s to 10.0 s after it still felt too short in live use; `WordBuilder.update()` adds `auto_space_remaining` (seconds left, `0.0` when inactive) so the overlay can show the countdown | P4 |

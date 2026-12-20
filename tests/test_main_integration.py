@@ -125,11 +125,12 @@ class _FakeUI:
         _FakeUI.instances.append(self)
 
     def render(self, *, frame, detections, fps, formed_text="", status_note="",
-               hold_progress=0.0, box_color=None):
+               hold_progress=0.0, auto_space_remaining=0.0, box_color=None):
         self.renders.append(
             {
                 "sentence": formed_text,
                 "hold_progress": float(hold_progress),
+                "auto_space_remaining": float(auto_space_remaining),
                 "detections": detections,
                 "status_note": status_note,
                 "box_color": box_color,
@@ -236,15 +237,17 @@ def _fresh_fakes():
 def test_camera_letters_are_spoken_then_word_once_after_auto_space():
     scenario = _Scenario([])
     # 34 raw frames per letter at 20 FPS: the voter needs 6 votes to settle,
-    # then WordBuilder holds for 0.8 s. 130 empty frames = 6.5 s of no hand.
+    # then WordBuilder holds for 0.8 s. 260 empty frames = 13 s of no hand:
+    # 6 voter frames settle on None, then the 10 s auto-space timer must run.
     for _ in range(34):
         scenario.frame("H")
     for _ in range(34):
         scenario.frame("I")
-    for i in range(130):
-        scenario.frame(None, key=ord("q") if i == 129 else 255)
+    for i in range(260):
+        scenario.frame(None, key=ord("q") if i == 259 else 255)
 
     main = _load_main_with(scenario)
+    assert main.AUTO_SPACE_TIME == 10.0
     main.main()
 
     tts = _FakeTTS.instances[0]
@@ -261,6 +264,19 @@ def test_camera_letters_are_spoken_then_word_once_after_auto_space():
     assert sentences[67] == "HI"
     assert set(sentences) == {"", "H", "HI", "HI "}
     assert sentences[-1] == "HI "
+
+    # The HUD receives a live countdown: 10.0 s on the first no-hand frame,
+    # then one frame less every 0.05 s until the space fires 10 s later.
+    renders = ui.renders
+    countdown_start = next(
+        i for i, render in enumerate(renders)
+        if render["auto_space_remaining"] > 0.0
+    )
+    assert renders[countdown_start]["auto_space_remaining"] == pytest.approx(10.0)
+    assert renders[countdown_start + 50]["auto_space_remaining"] == pytest.approx(7.5)
+    close_index = next(i for i, render in enumerate(renders) if render["sentence"] == "HI ")
+    assert 200 <= close_index - countdown_start <= 201
+    assert renders[close_index]["auto_space_remaining"] == 0.0
 
 
 def test_space_backspace_clear_act_on_the_same_builder_and_speak_once():

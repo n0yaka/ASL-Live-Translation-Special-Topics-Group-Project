@@ -7,7 +7,7 @@ so the same behaviour holds in every front end:
 * **Camera path** -- one :meth:`SpeechController.feed` call per processed video
   frame. Each letter that ``WordBuilder`` commits is spoken immediately as
   feedback. When the word closes after ``auto_space_time`` seconds with no hand
-  (default 5.0 s), the controller then speaks the complete word **as a whole**.
+  (default 10.0 s), the controller then speaks the complete word **as a whole**.
   ``tts.speak`` never blocks, so this stays inside the frame budget.
 * **Keyboard path** -- one :meth:`SpeechController.type_letter` call per key
   press. Each key is seen as a held sign (simulated hold time), and the word is
@@ -166,16 +166,16 @@ class SpeechController:
                 the frame counts as ``None`` (no hand).
 
         Returns:
-            The six ``WordBuilder.update`` keys (``sentence``, ``current_word``,
+            The ``WordBuilder.update`` keys (``sentence``, ``current_word``,
             ``candidate_letter``, ``hold_progress``, ``committed_letter``,
-            ``completed_word``) plus ``spoken_word``: the word that was handed
-            to the speech engine on this frame, or ``None``. A committed letter
-            is also handed to the speech engine immediately, but only the word
-            is reported in ``spoken_word``.
+            ``completed_word``, ``auto_space_remaining``) plus ``spoken_word``:
+            the word that was handed to the speech engine on this frame, or
+            ``None``. A committed letter is also handed to the speech engine
+            immediately, but only the word is reported in ``spoken_word``.
 
         Each committed letter is spoken once, on its commit frame. A completed
         word is then spoken once, on the single frame where ``completed_word``
-        is set (after ``auto_space_time`` with no hand, default 5.0 s, or after
+        is set (after ``auto_space_time`` with no hand, default 10.0 s, or after
         a manual :meth:`finish_word` on the previous frame). For ``HELLO`` the
         speech calls are ``H``, ``E``, ``L``, ``L``, ``O``, then ``HELLO``.
         """

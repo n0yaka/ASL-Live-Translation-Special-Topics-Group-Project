@@ -45,7 +45,7 @@ flowchart LR
     APP -->|"feed(letter, timestamp, confidence)<br/>returns state + spoken_word"| SC
     SC -->|"update()"| WB
     SC -->|"speak(committed_letter) on commit,<br/>then speak(completed_word) once"| TTS
-    SC -->|"state: sentence, current_word,<br/>hold_progress, committed_letter,<br/>completed_word, spoken_word"| RENDER
+    SC -->|"state: sentence, current_word, hold_progress,<br/>auto_space_remaining, committed_letter,<br/>completed_word, spoken_word"| RENDER
     APP -->|"record(frame_ts, inference_ms,<br/>tts_dispatch_ms)"| QA
     QA -->|"summary() / to_csv()"| REPORT["Evaluation chapter<br/>FPS table, latency table"]
 ```
@@ -63,7 +63,7 @@ word finishes. The keyboard path still speaks only the finished word.
 | --- | --- | --- | --- |
 | Person 2 | `Detection(frame_index, timestamp, letter: str \| None, confidence: float, bbox, fps)` | Person 3 | every frame |
 | Person 3 | `SpeechController.feed(letter, timestamp, confidence=…)` | Person 4 | every frame |
-| Person 4 | `dict(sentence, current_word, candidate_letter, hold_progress, committed_letter, completed_word, spoken_word)` | Person 3 UI | every frame |
+| Person 4 | `dict(sentence, current_word, candidate_letter, hold_progress, committed_letter, completed_word, auto_space_remaining, spoken_word)` | Person 3 UI | every frame |
 | Person 4 | `TTSEngine.speak(text)` (called by `SpeechController` for `committed_letter`, then `completed_word`; or by `finish_word()`, or after `word_pause` idle on the typing path) | audio device | once per committed camera letter + once per finished word |
 | Person 3 | `BenchmarkLogger.record(...)` | Person 4 CSV | every frame |
 
@@ -105,7 +105,7 @@ stateDiagram-v2
     Blocked --> NoHand : no hand
 
     Composing --> Holding : candidate resets, hold timer restarts
-    Composing --> Composing : None for auto_space_time (5.0 s)<br/>and word non-empty => append space,<br/>emit completed_word
+    Composing --> Composing : None for auto_space_time (10.0 s)<br/>and word non-empty => append space,<br/>emit completed_word
 ```
 
 Reading it as three rules:
@@ -114,7 +114,7 @@ Reading it as three rules:
 | --- | --- | --- | --- |
 | Hold confirmation | `hold_time` | 0.8 s | the hand travelling between two signs is not a letter |
 | Duplicate cooldown | `cooldown` / `reset_gap` | 1.5 s / 0.3 s | `HHHHHH` spam, while still allowing `LL` in `HELLO` |
-| Auto-space | `auto_space_time` | 5.0 s | words need boundaries without a keyboard, with time to pause between letters |
+| Auto-space | `auto_space_time` | 10.0 s | words need boundaries without a keyboard, with time to pause between letters; HUD shows the live `auto_space_remaining` countdown |
 
 `Composing` is where `backspace()`, `clear()` and `add_space()` act from the GUI;
 they are manual events, not part of the automatic flow. `SpeechController` voices

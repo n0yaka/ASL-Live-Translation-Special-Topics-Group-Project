@@ -11,8 +11,8 @@ CAMERA = 0
 IMG_SIZE = 416
 CONFIDENCE = 0.5
 # Pause after the hand leaves before a word is closed with a space.  Long enough
-# to think or reposition the hand between letters without splitting the word.
-AUTO_SPACE_TIME = 5.0
+# to lower the hand, think or reposition between letters without splitting a word.
+AUTO_SPACE_TIME = 10.0
 
 RAW_BOX_COLOR = (0, 165, 255)  # Orange (BGR) when anti-flicker is OFF
 
@@ -93,7 +93,7 @@ def main() -> None:
 
             # 4. Letters -> words -> speech (Person 4).  Feed the stabilised
             # stream only: SpeechController owns hold timing, duplicate
-            # protection, auto-space and the single "speak whole word" call.
+            # protection, auto-space countdown and letter/word speech calls.
             if stable_label is None:
                 stable_conf = 0.0
             elif raw_label == stable_label:
@@ -146,6 +146,7 @@ def main() -> None:
             prev_time = now
 
             hold_progress = float(text_state["hold_progress"])
+            auto_space_remaining = float(text_state["auto_space_remaining"])
 
             # Render full HUD via UI module (Simon's ui/overlay_ui.py)
             rendered = ui.render(
@@ -155,6 +156,7 @@ def main() -> None:
                 formed_text=text_state["sentence"],
                 status_note=status_note,
                 hold_progress=hold_progress,
+                auto_space_remaining=auto_space_remaining,
                 box_color=box_color,
             )
 

@@ -11,14 +11,14 @@ Everything below was run on this machine on 2026-12-07, not estimated.
 
 | Deliverable | Source | Tests |
 | --- | --- | --- |
-| A — `WordBuilder` | `src/text_audio/word_builder.py` | 39 |
+| A — `WordBuilder` | `src/text_audio/word_builder.py` | 42 |
 | B — `TTSEngine` | `src/text_audio/tts_engine.py` | 9 |
 | Bridge — `SpeechController` (auto-speak rule) | `src/text_audio/speech_controller.py` | 12 (`test_speech_controller.py`) + 16 in `test_type_to_voice.py` |
 | C — tests + camera-free demo | `tests/` | — |
 | D — `BenchmarkLogger` | `src/qa/benchmark_logger.py` | 10 |
 | E — diagrams | `docs/architecture.md` | — |
 
-`pytest -q` → **90 passed** (last run 2026-12-20; most of the time is spawning real
+`pytest -q` → **92 passed** (last run 2026-12-20; most of the time is spawning real
 TTS worker processes). NumPy, OpenCV and the GUI toolkits are not needed to run any
 of it.
 
@@ -28,23 +28,24 @@ of it.
 
 | Metric | Budget | Measured |
 | --- | --- | --- |
-| `WordBuilder.update()` mean | < 1 ms | **0.030 ms** real-time run, 0.0014 ms in a tight loop |
+| `WordBuilder.update()` mean | < 1 ms | **0.032 ms** real-time run, 0.0014 ms in a tight loop |
 | `WordBuilder.update()` p99 | < 1 ms | **0.006 ms** (20 000 iterations, A–Z cycling) |
 | `TTSEngine.speak()` p99 | < 5 ms | **0.468 ms** mean, **0.886 ms** worst case |
-| Demo loop FPS | ≥ 15 | **20.1 FPS** over 480 frames with audio live |
-| Frames ≥ 15 FPS | 100 % | **100 %**, min instant FPS 17.9 |
+| Demo loop FPS | ≥ 15 | **20.2 FPS** over 681 frames with audio live |
+| Frames ≥ 15 FPS | 100 % | **100 %**, min instant FPS 16.0 |
 | Camera-style feedback | — | `H E L L O HELLO W O R L D WORLD` — 12 utterances, no repeats |
 | Word events spoken | — | `HELLO`, `WORLD` — one each, no repeats |
 
-The demo run produced `logs/demo.csv` (359 rows) and this summary:
+The demo run produced `logs/demo.csv` (681 rows) and this summary:
 
 ```
- mean FPS            : 20.1
- min FPS             : 17.9
+ mean FPS            : 20.2
+ min FPS             : 16.0
  5th percentile FPS  : 18.3
  frames >= 15 FPS    : 100.0 %
  inference mean      : 0.03 ms
- TTS dispatch p95    : 1.060 ms
+ TTS dispatch p95    : 1.070 ms
+ TTS dispatch max    : 1.070 ms
  TTS utterances      : 12
 ```
 
@@ -67,7 +68,7 @@ inference time without any change to the logger.
 # from the repo root, Windows
 .venv/Scripts/python.exe -m pytest -q                       # everything
 .venv/Scripts/python.exe -m pytest tests/test_word_builder.py -v
-.venv/Scripts/python.exe tests/mock_demo.py                 # 18 s, speaks aloud
+.venv/Scripts/python.exe tests/mock_demo.py                 # ~34 s, speaks aloud
 .venv/Scripts/python.exe tests/mock_demo.py --fast --quiet  # instant, silent
 .venv/Scripts/python.exe tests/mock_demo.py --interactive   # keyboard driven
 .venv/Scripts/python.exe tests/mock_demo.py --words "SIGN LANGUAGE" --tag good_light
@@ -94,7 +95,8 @@ That mode is the one to record if the camera pipeline is not ready yet.
    these are the two rules that make the letters usable.
 3. **0:45–1:15 — live behaviour.** Run `mock_demo.py` (audio on). Narrate the bar:
    hold fills to 100 %, the committed letter is spoken, second `L` needs a gap,
-   the word closes after 5 s of no hand, and the whole word is then spoken.
+   the word closes after 10 s of no hand, with the countdown in the HUD, and the
+   whole word is then spoken.
 4. **1:15–1:40 — why audio cannot stall video.** Show diagram 3, then run
    `pytest tests/test_tts_engine.py -v` — specifically
    `test_speak_returns_far_below_budget` (200 calls, p99 < 5 ms) and
@@ -188,15 +190,30 @@ controller.
    code. It checks each letter is spoken once and then the whole word once,
    Space/Backspace/C behaviour, that the displayed sentence and hold progress come
    from the controller, and shutdown.
-- Verified on Windows: 90 passed in both the Person 4 `.venv` and the team
-  `.venv-app` after installing `requirements-person4-dev.txt` there. The earlier
-  integration baseline was 89 before the new timing test. A live camera and the
-  trained `best.pt` weights were not available for this automated check.
+- Verified on Windows: 92 passed in the team `.venv-app` after installing
+  `requirements-person4-dev.txt` there. The earlier integration baseline was 89
+  before the new timing test. A live camera and the trained `best.pt` weights were
+  not available for this automated check.
 - **Auto-space delay widened to 5.0 s after live use.** The original 2.0 s pause
   closed words while the user was still forming a sentence. The default in
-  `WordBuilder`, the mock demo and `AUTO_SPACE_TIME` in `main.py` are now 5.0 s;
+  `WordBuilder`, the mock demo and `AUTO_SPACE_TIME` in `main.py` were raised to 5.0 s;
   `mock_demo.py --auto-space-time` and `WordBuilder(auto_space_time=...)` still
-  override it. The keyboard path's separate `word_pause` (1.2 s) is unchanged.
+  override it. That was still reported as too quick in live use, so the next bullet
+  widens it again. The keyboard path's separate `word_pause` (1.2 s) is unchanged.
+- **Auto-space widened to 10.0 s and surfaced as a live countdown.** After live
+  feedback that the 5 s pause still felt too short, the defaults in
+  `WordBuilderConfig` / `WordBuilder`, `AUTO_SPACE_TIME` in `main.py` and
+  `mock_demo.py` are now **10.0 s**; `--auto-space-time` and
+  `WordBuilder(auto_space_time=...)` still override them. `WordBuilder.update()`
+  now also returns `auto_space_remaining` (seconds until the space, `0.0` when
+  disabled, empty, or a hand is present), and `SpeechController.feed()` passes it
+  through. `main.py` sends it to `ASLOverlayUI.render()`, which draws
+  `AUTO-SPACE IN n.n s` on the right of the caption header, amber normally and red
+  during the last 3 s; it disappears once a hand returns or the space fires. The
+  countdown is the builder's real remaining time, so with the 10-frame/6-vote
+  stabilizer the word closes about **10.3 s after the last raw hand frame** (the
+  extra 0.3 s is voter settling). The mock demo's status line shows the same
+  countdown, and its default scripted pause is `auto_space_time + 0.4 s`.
 - **Camera feedback voices letters, then the word.** After the user asked to hear
   `H E L L O` followed by `HELLO`, `SpeechController.feed()` now calls
   `tts.speak(committed_letter)` on each commit frame and then `tts.speak(word)` once
@@ -204,7 +221,8 @@ controller.
   keyboard path is unchanged. The mock demo mirrors this: its scripted silence is
   now `auto_space_time + 0.4 s`, so it actually closes and voices both `HELLO` and
   `WORLD`. Both `--fast --quiet` and a live-audio run showed 12 utterances and
-  sentence `'HELLO WORLD '`; the live run held **20.1 FPS over 480 frames**, with
-  TTS dispatch p95/max **1.060 ms** and all **90 tests passing**.
+  sentence `'HELLO WORLD '`; the live run after the countdown change held
+  **20.2 FPS over 681 frames**, with TTS dispatch p95/max **1.070 ms** and all
+  **92 tests passing**.
 - Still open: `BenchmarkLogger` is not wired into `main.py`; its three lighting CSVs
   remain a Person 3/QA hookup.

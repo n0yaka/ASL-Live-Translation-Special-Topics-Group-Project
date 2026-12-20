@@ -17,8 +17,8 @@ from text_audio.word_builder import WordBuilder
 
 FPS = 20.0
 DT = 1.0 / FPS
-GAP = 0.4  # longer than the 0.3 s reset gap, shorter than the 5.0 s auto-space
-AUTO_SPACE = 5.0
+GAP = 0.4  # longer than the 0.3 s reset gap, shorter than the 10.0 s auto-space
+AUTO_SPACE = 10.0
 
 
 class Clock:
@@ -186,18 +186,55 @@ def test_auto_space_closes_the_word_once():
     assert builder.get_sentence() == "HI "
 
 
-def test_default_auto_space_waits_five_seconds():
+def test_default_auto_space_waits_ten_seconds():
     builder = WordBuilder()
     clock = Clock()
     feed(builder, clock, "H", 0.95)
     feed(builder, clock, "I", 0.95)
-    # Four seconds of no hand is not enough to split the word.
-    assert completions(feed(builder, clock, None, 4.0)) == []
+    # Nine seconds of no hand is not enough to split the word.
+    assert completions(feed(builder, clock, None, 9.0)) == []
     assert builder.get_sentence() == "HI"
-    # After the fifth second the word closes and is reported once.
+    # After the tenth second the word closes and is reported once.
     idle = feed(builder, clock, None, 1.5)
     assert completions(idle) == ["HI"]
     assert builder.get_sentence() == "HI "
+
+
+def test_auto_space_countdown_counts_down_and_resets():
+    builder = WordBuilder(auto_space_time=10.0)
+    clock = Clock()
+    feed(builder, clock, "H", 1.0)
+
+    idle = feed(builder, clock, None, 2.0)
+    remaining = [state["auto_space_remaining"] for state in idle]
+    assert remaining[0] == pytest.approx(10.0)
+    assert remaining[-1] == pytest.approx(8.05)
+    assert remaining == sorted(remaining, reverse=True)
+    assert completions(idle) == []
+
+    # A new hand cancels the timer and the countdown reads zero during the sign.
+    letter = feed(builder, clock, "I", 0.95)
+    assert commits(letter) == ["I"]
+    assert all(state["auto_space_remaining"] == 0.0 for state in letter)
+
+    # After the hand leaves again, the full ten seconds are available.
+    idle_again = feed(builder, clock, None, 0.1)
+    assert idle_again[0]["auto_space_remaining"] == pytest.approx(10.0)
+    assert idle_again[-1]["auto_space_remaining"] > 9.8
+
+
+def test_auto_space_countdown_is_zero_when_disabled_or_word_empty():
+    builder = WordBuilder(auto_space_time=2.0)
+    clock = Clock()
+    assert all(
+        state["auto_space_remaining"] == 0.0
+        for state in feed(builder, clock, None, 1.0)
+    )
+    feed(builder, clock, "A", 0.95)
+    builder.set_auto_space(False)
+    states = feed(builder, clock, None, 1.0)
+    assert completions(states) == []
+    assert all(state["auto_space_remaining"] == 0.0 for state in states)
 
 
 def test_auto_space_is_off_when_disabled():
@@ -354,8 +391,11 @@ def test_return_contract_keys():
         "hold_progress",
         "committed_letter",
         "completed_word",
+        "auto_space_remaining",
     }
     assert isinstance(state["hold_progress"], float)
+    assert state["auto_space_remaining"] == 0.0
+    assert isinstance(state["auto_space_remaining"], float)
 
 
 def test_config_setters():

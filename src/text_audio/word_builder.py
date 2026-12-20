@@ -45,7 +45,7 @@ class WordBuilderConfig:
             the same letter may be committed again. This is the normal path for
             double letters such as ``LL`` in ``HELLO``.
         auto_space_time: How long no hand must be present before the current word
-            is closed with a space.
+            is closed with a space (default 10.0 s).
         enable_auto_space: Master switch for the space rule.
         min_confidence: Detections below this score are treated as ``None``.
     """
@@ -53,7 +53,7 @@ class WordBuilderConfig:
     hold_time: float = 0.8
     cooldown: float = 1.5
     reset_gap: float = 0.3
-    auto_space_time: float = 5.0
+    auto_space_time: float = 10.0
     enable_auto_space: bool = True
     min_confidence: float = 0.35
 
@@ -90,7 +90,7 @@ class WordBuilder:
         self,
         hold_time: float = 0.8,
         cooldown: float = 1.5,
-        auto_space_time: float = 5.0,
+        auto_space_time: float = 10.0,
         enable_auto_space: bool = True,
         *,
         reset_gap: float = 0.3,
@@ -151,8 +151,10 @@ class WordBuilder:
         Returns:
             dict with keys ``sentence``, ``current_word``, ``candidate_letter``,
             ``hold_progress`` (0.0-1.0), ``committed_letter`` (non-``None`` only
-            on the frame a letter is accepted) and ``completed_word``
-            (non-``None`` only on the frame a word is closed with a space).
+            on the frame a letter is accepted), ``completed_word``
+            (non-``None`` only on the frame a word is closed with a space) and
+            ``auto_space_remaining`` (seconds until that close, or ``0.0`` when
+            no countdown is running).
         """
         now = self._resolve_time(timestamp)
         letter = self._sanitise(detected_letter, confidence)
@@ -172,16 +174,17 @@ class WordBuilder:
             self._candidate_since = now
             progress = 0.0
 
+        auto_space_remaining = 0.0
         if letter is None:
             if self._none_since is None:
                 self._none_since = now
-            if (
-                self._cfg.enable_auto_space
-                and self._current_word()
-                and now - self._none_since >= self._cfg.auto_space_time
-            ):
-                completed = self._close_word()
-                self._none_since = now
+            if self._cfg.enable_auto_space and self._current_word():
+                remaining = self._cfg.auto_space_time - (now - self._none_since)
+                if remaining <= 0.0:
+                    completed = self._close_word()
+                    self._none_since = now
+                else:
+                    auto_space_remaining = float(remaining)
         else:
             self._none_since = None
 
@@ -192,6 +195,7 @@ class WordBuilder:
             "hold_progress": progress,
             "committed_letter": committed,
             "completed_word": completed,
+            "auto_space_remaining": auto_space_remaining,
         }
 
     def add_space(self) -> str | None:

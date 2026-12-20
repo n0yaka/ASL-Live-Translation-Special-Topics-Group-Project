@@ -178,8 +178,9 @@ class ASLOverlayUI:
         frame: np.ndarray,
         formed_text: str,
         hold_progress: float = 0.0,
+        auto_space_remaining: float = 0.0,
     ) -> None:
-        """Renders caption box for translated words, hold progress bar, and key hints."""
+        """Renders caption box, hold bar, auto-space countdown, and key hints."""
         h, w, _ = frame.shape
         panel_height = 95
         y_top = h - panel_height
@@ -207,6 +208,24 @@ class ASLOverlayUI:
             1,
             cv2.LINE_AA,
         )
+
+        # Countdown while a non-empty word is waiting for the no-hand pause.
+        if auto_space_remaining > 0.0:
+            countdown = f"AUTO-SPACE IN {auto_space_remaining:.1f} s"
+            (countdown_w, _), _ = cv2.getTextSize(countdown, self.font, 0.50, 1)
+            countdown_color = (
+                self.color_low_conf if auto_space_remaining <= 3.0 else self.color_med_conf
+            )
+            cv2.putText(
+                frame,
+                countdown,
+                (w - countdown_w - 14, y_top + 24),
+                self.font,
+                0.50,
+                countdown_color,
+                1,
+                cv2.LINE_AA,
+            )
 
         # Blinking cursor effect
         cursor = "_" if int(time.time() * 2) % 2 == 0 else " "
@@ -244,6 +263,7 @@ class ASLOverlayUI:
         formed_text: str = "",
         status_note: str = "",
         hold_progress: float = 0.0,
+        auto_space_remaining: float = 0.0,
         box_color: Optional[Tuple[int, int, int]] = None,
     ) -> np.ndarray:
         """
@@ -256,6 +276,8 @@ class ASLOverlayUI:
             formed_text: Accumulated translated letters/words.
             status_note: Optional status banner under the top HUD.
             hold_progress: Float from 0.0 to 1.0 showing hold-to-type progress.
+            auto_space_remaining: Seconds until auto-space inserts a space;
+                0.0 hides the countdown.
             box_color: Optional BGR override color (e.g., orange in raw mode).
 
         Returns:
@@ -300,7 +322,12 @@ class ASLOverlayUI:
                 )
 
         self._draw_top_hud(output, fps, top_letter, top_conf, status_note=status_note)
-        self._draw_bottom_panel(output, formed_text, hold_progress=hold_progress)
+        self._draw_bottom_panel(
+            output,
+            formed_text,
+            hold_progress=hold_progress,
+            auto_space_remaining=auto_space_remaining,
+        )
         return output
 
 

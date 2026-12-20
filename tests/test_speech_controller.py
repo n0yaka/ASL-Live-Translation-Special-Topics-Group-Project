@@ -17,8 +17,8 @@ FRAME = 1.0 / FPS
 # keeps the commit deterministic: 16 accumulated 0.05 s steps can land at
 # 0.7999999999999972, just under 1.0 progress, and the commit would slip a frame.
 HOLD_FRAMES = 19
-GAP_FRAMES = 8     # 0.4 s of no hand > reset_gap 0.3 s, far below auto_space_time 5.0 s
-SILENCE_FRAMES = 110  # 5.5 s of no hand -> auto-space closes the word (5.0 s)
+GAP_FRAMES = 8       # 0.4 s of no hand > reset_gap 0.3 s, far below auto_space_time 10.0 s
+SILENCE_FRAMES = 210  # 10.5 s of no hand -> auto-space closes the word (10.0 s)
 
 
 class FakeTTS:
@@ -83,7 +83,7 @@ def test_camera_letters_are_spoken_then_the_word_once_when_finished() -> None:
     assert tts.spoken == ["H", "E", "L", "L", "O"]
     assert all(r["spoken_word"] is None for r in results)
 
-    # no hand for auto_space_time (5.0 s) -> the word closes and is spoken once
+    # no hand for auto_space_time (10.0 s) -> the word closes and is spoken once
     silence, _ = _run(speech, [None] * SILENCE_FRAMES, t)
     spoken_frames = [r for r in silence if r["spoken_word"]]
     assert len(spoken_frames) == 1
@@ -135,9 +135,11 @@ def test_feed_returns_builder_state_plus_spoken_word() -> None:
         "hold_progress",
         "committed_letter",
         "completed_word",
+        "auto_space_remaining",
         "spoken_word",
     }
     assert result["spoken_word"] is None
+    assert isinstance(result["auto_space_remaining"], float)
 
 
 def test_camera_path_does_not_depend_on_tick() -> None:
