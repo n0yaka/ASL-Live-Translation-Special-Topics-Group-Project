@@ -1,4 +1,4 @@
-# Real-Time ASL Alphabet Translator — Person 4 scope (integrated on `feat/person4-integration`)
+# Real-Time ASL Alphabet Translator — Person 4 scope (integrated on `main`)
 
 Course project (WIG3007). This repository holds the **text, audio and QA** layer:
 

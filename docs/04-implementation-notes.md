@@ -165,7 +165,7 @@ trigger a Defender prompt on some machines; it is a false positive caused by
    limitation in the report (see `00-plan-review.md`, item B1).
 5. Nothing in this layer needs to change for any of the above.
 
-## 7. Integration status (`feat/person4-integration`)
+## 7. Integration status (`main`)
 
 `main.py` from `origin/feat/integrate-pipeline` now calls the real
 `SpeechController(tts=TTSEngine())` inside `main()`. Its old 12-frame hold counter and
