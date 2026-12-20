@@ -12,7 +12,7 @@ IMG_SIZE = 416
 CONFIDENCE = 0.5
 # Pause after the hand leaves before a word is closed with a space.  Long enough
 # to lower the hand, think or reposition between letters without splitting a word.
-AUTO_SPACE_TIME = 10.0
+AUTO_SPACE_TIME = 7.5
 
 RAW_BOX_COLOR = (0, 165, 255)  # Orange (BGR) when anti-flicker is OFF
 

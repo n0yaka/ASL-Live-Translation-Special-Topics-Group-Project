@@ -34,7 +34,7 @@ event loop.
 # Windows, Python 3.14.5 — this exact sequence was run and passed
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r requirements-person4-dev.txt
-.venv/Scripts/python.exe -m pytest -q            # 92 passed (89 layer + 3 app wiring)
+.venv/Scripts/python.exe -m pytest -q            # 95 passed (92 layer + 3 app wiring)
 .venv/Scripts/python.exe tests/mock_demo.py      # spells + speaks "HELLO WORLD"
 .venv/Scripts/python.exe tests/mock_demo.py --fast --quiet   # instant, silent, no camera
 .venv/Scripts/python.exe tests/mock_demo.py --interactive    # drive it from the keyboard
@@ -53,14 +53,14 @@ at `runs/yolov8n_v2/weights/best.pt`.
 
 | Deliverable | File | State |
 | --- | --- | --- |
-| A — word/sentence state machine | `src/text_audio/word_builder.py` | done, 42 tests |
+| A — word/sentence state machine | `src/text_audio/word_builder.py` | done, 45 tests |
 | B — non-blocking offline TTS | `src/text_audio/tts_engine.py` | done, 9 tests |
 | Bridge — auto-speak rule for the GUI | `src/text_audio/speech_controller.py` | done, 12 tests + 16 typing-demo tests |
 | C — tests + camera-free demo | `tests/` | done, `mock_demo.py` runs end to end; `type_to_voice.py` speaks typed words, 16 tests |
 | D — QA benchmark harness | `src/qa/benchmark_logger.py` | done, 10 tests, writes CSV |
 | E — architecture diagrams | `docs/architecture.md` | done, 3 Mermaid diagrams |
-| Integration — app hookup | `main.py`, `tests/test_main_integration.py` | done: controller replaces the frame-count hold and wires its auto-space countdown to the HUD; 3 camera-free wiring tests; 92 passed |
+| Integration — app hookup | `main.py`, `tests/test_main_integration.py` | done: controller replaces the frame-count hold and wires its 7.5 s auto-space countdown to the HUD; 3 camera-free wiring tests; 95 passed |
 
 Measured on this machine: `update()` p99 **0.006 ms**, `speak()` max **1.070 ms**, demo held
-**20.2 FPS** with audio live; **92 tests** pass. Details and the recording script are in
+**20.2 FPS** with audio live; **95 tests** pass. Details and the recording script are in
 [`docs/04-implementation-notes.md`](docs/04-implementation-notes.md).

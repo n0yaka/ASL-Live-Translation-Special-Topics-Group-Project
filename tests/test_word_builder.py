@@ -17,8 +17,8 @@ from text_audio.word_builder import WordBuilder
 
 FPS = 20.0
 DT = 1.0 / FPS
-GAP = 0.4  # longer than the 0.3 s reset gap, shorter than the 10.0 s auto-space
-AUTO_SPACE = 10.0
+GAP = 0.8  # longer than the 0.7 s reset gap, shorter than the 7.5 s auto-space
+AUTO_SPACE = 7.5
 
 
 class Clock:
@@ -121,18 +121,18 @@ def test_interrupted_hold_restarts_its_timer():
 
 
 def test_holding_one_letter_does_not_spam():
-    builder = WordBuilder(hold_time=0.8, cooldown=1.5)
+    builder = WordBuilder(hold_time=0.8)
     clock = Clock()
-    states = feed(builder, clock, "H", 1.4)  # still inside the cooldown window
+    states = feed(builder, clock, "H", 3.0)  # 2.2 s since the commit, below 2.5 s
     assert commits(states) == ["H"]
     assert builder.get_sentence() == "H"
 
 
 def test_continuous_hold_does_eventually_repeat_after_cooldown():
-    builder = WordBuilder(hold_time=0.8, cooldown=1.5)
+    builder = WordBuilder(hold_time=0.8)
     clock = Clock()
-    states = feed(builder, clock, "H", 3.0)
-    assert commits(states) == ["H", "H"]  # lets a deliberate double letter through
+    states = feed(builder, clock, "H", 4.0)
+    assert commits(states) == ["H", "H"]  # deliberate long hold allows the repeat
 
 
 def test_double_letter_after_a_clean_gap():
@@ -146,12 +146,29 @@ def test_double_letter_after_a_clean_gap():
 
 
 def test_double_letter_rejected_without_a_gap():
-    builder = WordBuilder(hold_time=0.8, cooldown=1.5)
+    builder = WordBuilder()
     clock = Clock()
     states = feed(builder, clock, "H", 0.95)
-    states += feed(builder, clock, None, 0.12)  # shorter than reset_gap
+    states += feed(builder, clock, None, 0.12)  # shorter than reset_gap 0.7
     states += feed(builder, clock, "H", 0.95)
     assert commits(states) == ["H"]
+
+
+@pytest.mark.parametrize(("gap", "expected"), [(0.60, ["H"]), (0.75, ["H", "H"])])
+def test_default_double_letter_requires_a_wider_clean_gap(gap, expected):
+    builder = WordBuilder()
+    clock = Clock()
+    states = feed(builder, clock, "H", 0.95)
+    states += feed(builder, clock, None, gap)
+    states += feed(builder, clock, "H", 0.95)
+    assert commits(states) == expected
+
+
+def test_default_duplicate_and_space_timings():
+    cfg = WordBuilder().config
+    assert cfg.cooldown == 2.5
+    assert cfg.reset_gap == 0.7
+    assert cfg.auto_space_time == 7.5
 
 
 def test_hello_requires_both_doubles():
@@ -186,29 +203,29 @@ def test_auto_space_closes_the_word_once():
     assert builder.get_sentence() == "HI "
 
 
-def test_default_auto_space_waits_ten_seconds():
+def test_default_auto_space_waits_seven_and_a_half_seconds():
     builder = WordBuilder()
     clock = Clock()
     feed(builder, clock, "H", 0.95)
     feed(builder, clock, "I", 0.95)
-    # Nine seconds of no hand is not enough to split the word.
-    assert completions(feed(builder, clock, None, 9.0)) == []
+    # Seven seconds of no hand is not enough to split the word.
+    assert completions(feed(builder, clock, None, 7.0)) == []
     assert builder.get_sentence() == "HI"
-    # After the tenth second the word closes and is reported once.
-    idle = feed(builder, clock, None, 1.5)
+    # After another 0.5 s the word closes and is reported once.
+    idle = feed(builder, clock, None, 0.8)
     assert completions(idle) == ["HI"]
     assert builder.get_sentence() == "HI "
 
 
 def test_auto_space_countdown_counts_down_and_resets():
-    builder = WordBuilder(auto_space_time=10.0)
+    builder = WordBuilder()
     clock = Clock()
     feed(builder, clock, "H", 1.0)
 
     idle = feed(builder, clock, None, 2.0)
     remaining = [state["auto_space_remaining"] for state in idle]
-    assert remaining[0] == pytest.approx(10.0)
-    assert remaining[-1] == pytest.approx(8.05)
+    assert remaining[0] == pytest.approx(7.5)
+    assert remaining[-1] == pytest.approx(5.55)
     assert remaining == sorted(remaining, reverse=True)
     assert completions(idle) == []
 
@@ -217,10 +234,10 @@ def test_auto_space_countdown_counts_down_and_resets():
     assert commits(letter) == ["I"]
     assert all(state["auto_space_remaining"] == 0.0 for state in letter)
 
-    # After the hand leaves again, the full ten seconds are available.
+    # After the hand leaves again, the full 7.5 seconds are available.
     idle_again = feed(builder, clock, None, 0.1)
-    assert idle_again[0]["auto_space_remaining"] == pytest.approx(10.0)
-    assert idle_again[-1]["auto_space_remaining"] > 9.8
+    assert idle_again[0]["auto_space_remaining"] == pytest.approx(7.5)
+    assert idle_again[-1]["auto_space_remaining"] > 7.3
 
 
 def test_auto_space_countdown_is_zero_when_disabled_or_word_empty():

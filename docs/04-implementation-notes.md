@@ -11,14 +11,14 @@ Everything below was run on this machine on 2026-12-07, not estimated.
 
 | Deliverable | Source | Tests |
 | --- | --- | --- |
-| A — `WordBuilder` | `src/text_audio/word_builder.py` | 42 |
+| A — `WordBuilder` | `src/text_audio/word_builder.py` | 45 |
 | B — `TTSEngine` | `src/text_audio/tts_engine.py` | 9 |
 | Bridge — `SpeechController` (auto-speak rule) | `src/text_audio/speech_controller.py` | 12 (`test_speech_controller.py`) + 16 in `test_type_to_voice.py` |
 | C — tests + camera-free demo | `tests/` | — |
 | D — `BenchmarkLogger` | `src/qa/benchmark_logger.py` | 10 |
 | E — diagrams | `docs/architecture.md` | — |
 
-`pytest -q` → **92 passed** (last run 2026-12-20; most of the time is spawning real
+`pytest -q` → **95 passed** (last run 2026-12-20; most of the time is spawning real
 TTS worker processes). NumPy, OpenCV and the GUI toolkits are not needed to run any
 of it.
 
@@ -68,7 +68,7 @@ inference time without any change to the logger.
 # from the repo root, Windows
 .venv/Scripts/python.exe -m pytest -q                       # everything
 .venv/Scripts/python.exe -m pytest tests/test_word_builder.py -v
-.venv/Scripts/python.exe tests/mock_demo.py                 # ~34 s, speaks aloud
+.venv/Scripts/python.exe tests/mock_demo.py                 # ~33 s, speaks aloud
 .venv/Scripts/python.exe tests/mock_demo.py --fast --quiet  # instant, silent
 .venv/Scripts/python.exe tests/mock_demo.py --interactive   # keyboard driven
 .venv/Scripts/python.exe tests/mock_demo.py --words "SIGN LANGUAGE" --tag good_light
@@ -95,7 +95,7 @@ That mode is the one to record if the camera pipeline is not ready yet.
    these are the two rules that make the letters usable.
 3. **0:45–1:15 — live behaviour.** Run `mock_demo.py` (audio on). Narrate the bar:
    hold fills to 100 %, the committed letter is spoken, second `L` needs a gap,
-   the word closes after 10 s of no hand, with the countdown in the HUD, and the
+   the word closes after 7.5 s of no hand, with the countdown in the HUD, and the
    whole word is then spoken.
 4. **1:15–1:40 — why audio cannot stall video.** Show diagram 3, then run
    `pytest tests/test_tts_engine.py -v` — specifically
@@ -224,5 +224,19 @@ controller.
   sentence `'HELLO WORLD '`; the live run after the countdown change held
   **20.2 FPS over 681 frames**, with TTS dispatch p95/max **1.070 ms** and all
   **92 tests passing**.
+- **Auto-space lowered to 7.5 s; double letters made harder.** Live feedback
+  asked for a shorter word gap but fewer accidental repeats. The defaults in
+  `WordBuilderConfig` / `WordBuilder`, `AUTO_SPACE_TIME` in `main.py` and
+  `mock_demo.py` are now **7.5 s**; the mock's scripted gap before a repeated
+  letter is **0.8 s** and its `space_wait` is **7.9 s**. A repeated letter now
+  needs either a clean **0.7 s** reset gap (was 0.3 s) or a continuous
+  **2.5 s** same-letter cooldown (was 1.5 s). Through the 10-frame/6-vote
+  stabilizer, the shortest raw no-hand gap that reaches the clean reset path
+  is **14 frames = 0.7 s**, versus **6 frames = 0.3 s** before; holding the same
+  sign still allows a repeat once the longer cooldown expires. The added tests
+  cover both sides of the clean-gap boundary, the new defaults, and the 7.5 s
+  HUD countdown. Full suite: **95 passed** (92 layer + 3 app wiring).
+  `mock_demo.py --fast --quiet` still produces `'HELLO WORLD '`, 12 utterances,
+  650 frames at 20.0 FPS.
 - Still open: `BenchmarkLogger` is not wired into `main.py`; its three lighting CSVs
   remain a Person 3/QA hookup.

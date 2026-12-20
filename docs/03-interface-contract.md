@@ -1,4 +1,4 @@
-# Interface Contract (v1.1 — paste this into the group chat)
+# Interface Contract (v1.4 — paste this into the group chat)
 
 Purpose: nobody writes conflicting code. Three boundaries are defined: **P2 → P4 → P3**.
 `SpeechController` (section 3b) is the recommended way for Person 3 to wire Persons 4's layer.
@@ -41,9 +41,9 @@ Final signature (the handoff's, plus one additive keyword-only parameter):
 
 ```python
 class WordBuilder:
-    def __init__(self, hold_time: float = 0.8, cooldown: float = 1.5,
-                 auto_space_time: float = 10.0, enable_auto_space: bool = True,
-                 min_confidence: float = 0.35) -> None: ...
+    def __init__(self, hold_time: float = 0.8, cooldown: float = 2.5,
+                 auto_space_time: float = 7.5, enable_auto_space: bool = True, *,
+                 reset_gap: float = 0.7, min_confidence: float = 0.35) -> None: ...
 
     def update(self, detected_letter: str | None, timestamp: float | None = None, *,
                confidence: float = 1.0) -> dict: ...
@@ -70,6 +70,12 @@ class WordBuilder:
 | `committed_letter` | `str \| None` | Non-`None` for exactly one call |
 | `completed_word` | `str \| None` | Non-`None` for exactly one call |
 | `auto_space_remaining` | `float` | Seconds left before auto-space closes the word; `0.0` when no countdown is running |
+
+Default duplicate timing: a repeated letter needs either a clean gap of at least
+`reset_gap` **0.7 s** (a different letter or no hand) **or** a continuous hold for
+`cooldown` **2.5 s** after the previous commit. A short tracking dropout between
+repeated signs must not count as a deliberate gap. Raise `reset_gap` or `cooldown`
+if a live camera still produces too many accidental doubles.
 
 Resolution of the previously undefined points:
 
@@ -171,7 +177,7 @@ Rules:
   **plus `spoken_word: str | None`**. On the frame where `committed_letter` is set,
   the controller calls `tts.speak(committed_letter)` once as immediate feedback; that
   letter is not reported in `spoken_word`. When a word finishes — auto-space after
-  `auto_space_time` (10.0 s) of no hand — the controller then calls `tts.speak(word)`
+  `auto_space_time` (7.5 s) of no hand — the controller then calls `tts.speak(word)`
   once, on that frame, and reports it in `spoken_word` (same frame as
   `completed_word`). For `HELLO` the speech calls are `H`, `E`, `L`, `L`, `O`, then
   `HELLO`. **Do not call `tts.speak()` for `committed_letter`, `completed_word` or
@@ -282,3 +288,4 @@ wiring; then Person 3 must call `tts.speak(committed_letter)` on the `committed_
 | 2026-12-15 | v1.1 added contract B2 `SpeechController`: the auto-speak rule (a finished camera word is spoken once on the `completed_word` frame; a typed word is spoken after `word_pause` idle) lives in this class, so the GUI only calls `feed()` / `type_letter()` + `tick()` and must not call `tts.speak(completed_word)` itself | P4 |
 | 2026-12-20 | v1.2 camera path voices each committed letter on its commit frame, then the whole finished word once; `spoken_word` still reports only the word. Keyboard path unchanged | P4 |
 | 2026-12-20 | v1.3 auto-space default widened from 5.0 s to 10.0 s after it still felt too short in live use; `WordBuilder.update()` adds `auto_space_remaining` (seconds left, `0.0` when inactive) so the overlay can show the countdown | P4 |
+| 2026-12-20 | v1.4 auto-space default lowered to 7.5 s in live use; double letters made harder: clean reset gap widened from 0.3 s to 0.7 s and same-letter cooldown from 1.5 s to 2.5 s. `reset_gap` is now shown in the constructor signature | P4 |

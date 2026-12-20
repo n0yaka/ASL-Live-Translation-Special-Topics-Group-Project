@@ -238,7 +238,7 @@ def test_camera_letters_are_spoken_then_word_once_after_auto_space():
     scenario = _Scenario([])
     # 34 raw frames per letter at 20 FPS: the voter needs 6 votes to settle,
     # then WordBuilder holds for 0.8 s. 260 empty frames = 13 s of no hand:
-    # 6 voter frames settle on None, then the 10 s auto-space timer must run.
+    # 6 voter frames settle on None, then the 7.5 s auto-space timer must run.
     for _ in range(34):
         scenario.frame("H")
     for _ in range(34):
@@ -247,7 +247,7 @@ def test_camera_letters_are_spoken_then_word_once_after_auto_space():
         scenario.frame(None, key=ord("q") if i == 259 else 255)
 
     main = _load_main_with(scenario)
-    assert main.AUTO_SPACE_TIME == 10.0
+    assert main.AUTO_SPACE_TIME == 7.5
     main.main()
 
     tts = _FakeTTS.instances[0]
@@ -265,17 +265,17 @@ def test_camera_letters_are_spoken_then_word_once_after_auto_space():
     assert set(sentences) == {"", "H", "HI", "HI "}
     assert sentences[-1] == "HI "
 
-    # The HUD receives a live countdown: 10.0 s on the first no-hand frame,
-    # then one frame less every 0.05 s until the space fires 10 s later.
+    # The HUD receives a live countdown: 7.5 s on the first no-hand frame,
+    # then one frame less every 0.05 s until the space fires 7.5 s later.
     renders = ui.renders
     countdown_start = next(
         i for i, render in enumerate(renders)
         if render["auto_space_remaining"] > 0.0
     )
-    assert renders[countdown_start]["auto_space_remaining"] == pytest.approx(10.0)
-    assert renders[countdown_start + 50]["auto_space_remaining"] == pytest.approx(7.5)
+    assert renders[countdown_start]["auto_space_remaining"] == pytest.approx(7.5)
+    assert renders[countdown_start + 50]["auto_space_remaining"] == pytest.approx(5.0)
     close_index = next(i for i, render in enumerate(renders) if render["sentence"] == "HI ")
-    assert 200 <= close_index - countdown_start <= 201
+    assert 150 <= close_index - countdown_start <= 151
     assert renders[close_index]["auto_space_remaining"] == 0.0
 
 

@@ -40,20 +40,21 @@ class WordBuilderConfig:
             Filters the hand travelling between signs. ``0.0`` disables it.
         cooldown: Minimum time between two commits of the *same* letter when no
             clean gap was seen. Bounds spam (``HHHHHH``) while still allowing a
-            double letter if the user simply keeps holding for a while.
+            double letter only after a deliberately longer continuous hold.
         reset_gap: How long a *different* letter or ``None`` must be seen before
             the same letter may be committed again. This is the normal path for
-            double letters such as ``LL`` in ``HELLO``.
+            double letters such as ``LL`` in ``HELLO``; short tracking dropouts
+            between signs must not count as a deliberate gap.
         auto_space_time: How long no hand must be present before the current word
-            is closed with a space (default 10.0 s).
+            is closed with a space (default 7.5 s).
         enable_auto_space: Master switch for the space rule.
         min_confidence: Detections below this score are treated as ``None``.
     """
 
     hold_time: float = 0.8
-    cooldown: float = 1.5
-    reset_gap: float = 0.3
-    auto_space_time: float = 10.0
+    cooldown: float = 2.5
+    reset_gap: float = 0.7
+    auto_space_time: float = 7.5
     enable_auto_space: bool = True
     min_confidence: float = 0.35
 
@@ -89,11 +90,11 @@ class WordBuilder:
     def __init__(
         self,
         hold_time: float = 0.8,
-        cooldown: float = 1.5,
-        auto_space_time: float = 10.0,
+        cooldown: float = 2.5,
+        auto_space_time: float = 7.5,
         enable_auto_space: bool = True,
         *,
-        reset_gap: float = 0.3,
+        reset_gap: float = 0.7,
         min_confidence: float = 0.35,
     ) -> None:
         self._cfg = WordBuilderConfig(

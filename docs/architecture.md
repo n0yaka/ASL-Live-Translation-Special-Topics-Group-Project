@@ -101,11 +101,11 @@ stateDiagram-v2
     Holding --> Composing : progress >= 1 and L is allowed
     Holding --> Blocked : progress >= 1 but L == last committed<br/>and no gap and cooldown not elapsed
 
-    Blocked --> Composing : L != last letter,<br/>or None for reset_gap (0.3 s),<br/>or cooldown (1.5 s) elapsed
+    Blocked --> Composing : L != last letter,<br/>or gap for reset_gap (0.7 s),<br/>or cooldown (2.5 s) elapsed
     Blocked --> NoHand : no hand
 
     Composing --> Holding : candidate resets, hold timer restarts
-    Composing --> Composing : None for auto_space_time (10.0 s)<br/>and word non-empty => append space,<br/>emit completed_word
+    Composing --> Composing : None for auto_space_time (7.5 s)<br/>and word non-empty => append space,<br/>emit completed_word
 ```
 
 Reading it as three rules:
@@ -113,8 +113,8 @@ Reading it as three rules:
 | Rule | Timer | Default | What it fixes |
 | --- | --- | --- | --- |
 | Hold confirmation | `hold_time` | 0.8 s | the hand travelling between two signs is not a letter |
-| Duplicate cooldown | `cooldown` / `reset_gap` | 1.5 s / 0.3 s | `HHHHHH` spam, while still allowing `LL` in `HELLO` |
-| Auto-space | `auto_space_time` | 10.0 s | words need boundaries without a keyboard, with time to pause between letters; HUD shows the live `auto_space_remaining` countdown |
+| Duplicate cooldown | `cooldown` / `reset_gap` | 2.5 s / 0.7 s | `HHHHHH` spam, while still allowing `LL` in `HELLO` only after a deliberate gap or longer hold |
+| Auto-space | `auto_space_time` | 7.5 s | words need boundaries without a keyboard, with time to pause between letters; HUD shows the live `auto_space_remaining` countdown |
 
 `Composing` is where `backspace()`, `clear()` and `add_space()` act from the GUI;
 they are manual events, not part of the automatic flow. `SpeechController` voices

@@ -17,8 +17,8 @@ FRAME = 1.0 / FPS
 # keeps the commit deterministic: 16 accumulated 0.05 s steps can land at
 # 0.7999999999999972, just under 1.0 progress, and the commit would slip a frame.
 HOLD_FRAMES = 19
-GAP_FRAMES = 8       # 0.4 s of no hand > reset_gap 0.3 s, far below auto_space_time 10.0 s
-SILENCE_FRAMES = 210  # 10.5 s of no hand -> auto-space closes the word (10.0 s)
+GAP_FRAMES = 16      # 0.8 s of no hand > reset_gap 0.7 s, far below auto_space_time 7.5 s
+SILENCE_FRAMES = 160  # 8.0 s of no hand -> auto-space closes the word (7.5 s)
 
 
 class FakeTTS:
@@ -83,7 +83,7 @@ def test_camera_letters_are_spoken_then_the_word_once_when_finished() -> None:
     assert tts.spoken == ["H", "E", "L", "L", "O"]
     assert all(r["spoken_word"] is None for r in results)
 
-    # no hand for auto_space_time (10.0 s) -> the word closes and is spoken once
+    # no hand for auto_space_time (7.5 s) -> the word closes and is spoken once
     silence, _ = _run(speech, [None] * SILENCE_FRAMES, t)
     spoken_frames = [r for r in silence if r["spoken_word"]]
     assert len(spoken_frames) == 1
@@ -153,9 +153,11 @@ def test_camera_path_does_not_depend_on_tick() -> None:
 
 def test_builder_config_is_honoured() -> None:
     tts = FakeTTS()
-    speech = SpeechController(builder=WordBuilder(auto_space_time=0.5), tts=tts)
+    speech = SpeechController(builder=WordBuilder(auto_space_time=1.0), tts=tts)
     _, t = _spell(speech, "HI")
-    silence, _ = _run(speech, [None] * 15, t)  # 0.75 s of silence > 0.5 s
+    # The trailing 0.8 s gap plus 0.75 s silence exceeds the custom 1.0 s
+    # timeout, while the default 7.5 s would not have closed the word yet.
+    silence, _ = _run(speech, [None] * 15, t)
     assert [r["spoken_word"] for r in silence if r["spoken_word"]] == ["HI"]
     assert tts.spoken == ["H", "I", "HI"]
 

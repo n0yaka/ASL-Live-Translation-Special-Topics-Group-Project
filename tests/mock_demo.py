@@ -48,14 +48,14 @@ END = "\x00end"
 def build_segments(
     text: str,
     hold: float = 0.95,
-    gap: float = 0.40,
-    space_wait: float = 10.40,
+    gap: float = 0.80,
+    space_wait: float = 7.90,
 ) -> list[tuple[float, str | None]]:
     """Turn a target string into ``(duration, letter)`` segments.
 
-    ``gap`` is deliberately longer than the builder's 0.3 s reset gap so a double
+    ``gap`` is deliberately longer than the builder's 0.7 s reset gap so a double
     letter (``LL`` in ``HELLO``) is possible the same way a real user would make
-    it: by dropping the hand between the two letters.
+    it: by dropping the hand for a clear pause between the two letters.
     """
     segments: list[tuple[float, str | None]] = []
     for index, char in enumerate(text):
@@ -410,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hardware", default=None, help="hardware note for the CSV header")
     parser.add_argument("--hold-time", type=float, default=0.8,
                         help="WordBuilder hold confirmation time")
-    parser.add_argument("--auto-space-time", type=float, default=10.0)
+    parser.add_argument("--auto-space-time", type=float, default=7.5)
     args = parser.parse_args(argv)
 
     tts = TTSEngine(rate=170, enabled=not (args.mute or args.fast))
