@@ -53,7 +53,7 @@ class WordBuilderConfig:
     hold_time: float = 0.8
     cooldown: float = 1.5
     reset_gap: float = 0.3
-    auto_space_time: float = 2.0
+    auto_space_time: float = 5.0
     enable_auto_space: bool = True
     min_confidence: float = 0.35
 
@@ -90,7 +90,7 @@ class WordBuilder:
         self,
         hold_time: float = 0.8,
         cooldown: float = 1.5,
-        auto_space_time: float = 2.0,
+        auto_space_time: float = 5.0,
         enable_auto_space: bool = True,
         *,
         reset_gap: float = 0.3,

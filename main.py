@@ -2,7 +2,7 @@ import time
 import cv2
 from ultralytics import YOLO
 
-from src.text_audio import SpeechController, TTSEngine
+from src.text_audio import SpeechController, TTSEngine, WordBuilder
 from stabilizer import BoxSmoother, LabelVoter
 from ui import ASLOverlayUI
 
@@ -10,6 +10,9 @@ MODEL_PATH = "runs/yolov8n_v2/weights/best.pt"
 CAMERA = 0
 IMG_SIZE = 416
 CONFIDENCE = 0.5
+# Pause after the hand leaves before a word is closed with a space.  Long enough
+# to think or reposition the hand between letters without splitting the word.
+AUTO_SPACE_TIME = 5.0
 
 RAW_BOX_COLOR = (0, 165, 255)  # Orange (BGR) when anti-flicker is OFF
 
@@ -31,7 +34,10 @@ def main() -> None:
     box_smoother = BoxSmoother()
     voter = LabelVoter()
     ui = ASLOverlayUI()
-    speech = SpeechController(tts=TTSEngine())
+    speech = SpeechController(
+        builder=WordBuilder(auto_space_time=AUTO_SPACE_TIME),
+        tts=TTSEngine(),
+    )
 
     smoothing = True
     mirror_frame = True

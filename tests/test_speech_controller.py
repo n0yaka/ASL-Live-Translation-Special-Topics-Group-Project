@@ -17,8 +17,8 @@ FRAME = 1.0 / FPS
 # keeps the commit deterministic: 16 accumulated 0.05 s steps can land at
 # 0.7999999999999972, just under 1.0 progress, and the commit would slip a frame.
 HOLD_FRAMES = 19
-GAP_FRAMES = 8     # 0.4 s of no hand > reset_gap 0.3 s, far below auto_space_time 2.0 s
-SILENCE_FRAMES = 45  # 2.25 s of no hand -> auto-space closes the word (2.0 s)
+GAP_FRAMES = 8     # 0.4 s of no hand > reset_gap 0.3 s, far below auto_space_time 5.0 s
+SILENCE_FRAMES = 110  # 5.5 s of no hand -> auto-space closes the word (5.0 s)
 
 
 class FakeTTS:
@@ -83,7 +83,7 @@ def test_camera_letters_build_one_word_and_speak_it_only_when_finished() -> None
     assert tts.spoken == []
     assert all(r["spoken_word"] is None for r in results)
 
-    # no hand for auto_space_time (2.0 s) -> the word closes and is spoken once
+    # no hand for auto_space_time (5.0 s) -> the word closes and is spoken once
     silence, _ = _run(speech, [None] * SILENCE_FRAMES, t)
     spoken_frames = [r for r in silence if r["spoken_word"]]
     assert len(spoken_frames) == 1

@@ -396,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hardware", default=None, help="hardware note for the CSV header")
     parser.add_argument("--hold-time", type=float, default=0.8,
                         help="WordBuilder hold confirmation time")
-    parser.add_argument("--auto-space-time", type=float, default=2.0)
+    parser.add_argument("--auto-space-time", type=float, default=5.0)
     args = parser.parse_args(argv)
 
     tts = TTSEngine(rate=170, enabled=not (args.mute or args.fast))

@@ -17,7 +17,8 @@ from text_audio.word_builder import WordBuilder
 
 FPS = 20.0
 DT = 1.0 / FPS
-GAP = 0.4  # longer than the 0.3 s reset gap, shorter than the 2.0 s auto-space
+GAP = 0.4  # longer than the 0.3 s reset gap, shorter than the 5.0 s auto-space
+AUTO_SPACE = 5.0
 
 
 class Clock:
@@ -52,7 +53,7 @@ def spell(builder: WordBuilder, clock: Clock, text: str) -> list[dict]:
     states: list[dict] = []
     for index, char in enumerate(text):
         if char == " ":
-            states += feed(builder, clock, None, 2.3)  # auto-space
+            states += feed(builder, clock, None, AUTO_SPACE + 0.3)  # auto-space
             continue
         states += feed(builder, clock, char, 0.95)  # hold past hold_time
         following = text[index + 1] if index + 1 < len(text) else " "
@@ -182,6 +183,20 @@ def test_auto_space_closes_the_word_once():
     assert builder.current_word == ""
     # more idle frames must not spawn extra spaces
     assert completions(feed(builder, clock, None, 3.0)) == []
+    assert builder.get_sentence() == "HI "
+
+
+def test_default_auto_space_waits_five_seconds():
+    builder = WordBuilder()
+    clock = Clock()
+    feed(builder, clock, "H", 0.95)
+    feed(builder, clock, "I", 0.95)
+    # Four seconds of no hand is not enough to split the word.
+    assert completions(feed(builder, clock, None, 4.0)) == []
+    assert builder.get_sentence() == "HI"
+    # After the fifth second the word closes and is reported once.
+    idle = feed(builder, clock, None, 1.5)
+    assert completions(idle) == ["HI"]
     assert builder.get_sentence() == "HI "
 
 

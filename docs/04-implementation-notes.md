@@ -92,7 +92,7 @@ That mode is the one to record if the camera pipeline is not ready yet.
    these are the two rules that make the letters usable.
 3. **0:45–1:15 — live behaviour.** Run `mock_demo.py` (audio on). Narrate the bar:
    hold fills to 100 %, letter commits, second `L` needs a gap, word closes after
-   2 s of no hand, and the word is spoken the moment it closes.
+   5 s of no hand, and the word is spoken the moment it closes.
 4. **1:15–1:40 — why audio cannot stall video.** Show diagram 3, then run
    `pytest tests/test_tts_engine.py -v` — specifically
    `test_speak_returns_far_below_budget` (200 calls, p99 < 5 ms) and
@@ -186,5 +186,10 @@ spoken once by the controller.
 - Verified on Windows: 89 passed in both the Person 4 `.venv` and the team
   `.venv-app` after installing `requirements-person4-dev.txt` there. A live camera and
   the trained `best.pt` weights were not available for this check.
+- **Auto-space delay widened to 5.0 s after live use.** The original 2.0 s pause
+  closed words while the user was still forming a sentence. The default in
+  `WordBuilder`, the mock demo and `AUTO_SPACE_TIME` in `main.py` are now 5.0 s;
+  `mock_demo.py --auto-space-time` and `WordBuilder(auto_space_time=...)` still
+  override it. The keyboard path's separate `word_pause` (1.2 s) is unchanged.
 - Still open: `BenchmarkLogger` is not wired into `main.py`; its three lighting CSVs
   remain a Person 3/QA hookup.

@@ -105,7 +105,7 @@ stateDiagram-v2
     Blocked --> NoHand : no hand
 
     Composing --> Holding : candidate resets, hold timer restarts
-    Composing --> Composing : None for auto_space_time (2.0 s)<br/>and word non-empty => append space,<br/>emit completed_word
+    Composing --> Composing : None for auto_space_time (5.0 s)<br/>and word non-empty => append space,<br/>emit completed_word
 ```
 
 Reading it as three rules:
@@ -114,7 +114,7 @@ Reading it as three rules:
 | --- | --- | --- | --- |
 | Hold confirmation | `hold_time` | 0.8 s | the hand travelling between two signs is not a letter |
 | Duplicate cooldown | `cooldown` / `reset_gap` | 1.5 s / 0.3 s | `HHHHHH` spam, while still allowing `LL` in `HELLO` |
-| Auto-space | `auto_space_time` | 2.0 s | words need boundaries without a keyboard |
+| Auto-space | `auto_space_time` | 5.0 s | words need boundaries without a keyboard, with time to pause between letters |
 
 `Composing` is where `backspace()`, `clear()` and `add_space()` act from the GUI;
 they are manual events, not part of the automatic flow. `SpeechController`

@@ -42,7 +42,7 @@ Final signature (the handoff's, plus one additive keyword-only parameter):
 ```python
 class WordBuilder:
     def __init__(self, hold_time: float = 0.8, cooldown: float = 1.5,
-                 auto_space_time: float = 2.0, enable_auto_space: bool = True,
+                 auto_space_time: float = 5.0, enable_auto_space: bool = True,
                  min_confidence: float = 0.35) -> None: ...
 
     def update(self, detected_letter: str | None, timestamp: float | None = None, *,
@@ -168,7 +168,7 @@ Rules:
 - **Camera path.** Call `feed(letter, det.timestamp, confidence=det.confidence)` every
   frame instead of `word_builder.update()`. It returns the six `WordBuilder` keys
   **plus `spoken_word: str | None`**. When a word finishes — auto-space after
-  `auto_space_time` (2.0 s) of no hand — the controller calls `tts.speak(word)` once,
+  `auto_space_time` (5.0 s) of no hand — the controller calls `tts.speak(word)` once,
   on that frame, and reports it in `spoken_word` (same frame as `completed_word`).
   **Do not also call `tts.speak(completed_word)` in the GUI**; that would speak each
   word twice.

@@ -6,7 +6,7 @@ so the same behaviour holds in every front end:
 
 * **Camera path** -- one :meth:`SpeechController.feed` call per processed video
   frame. ``WordBuilder`` closes a word after ``auto_space_time`` seconds with no
-  hand (default 2.0 s) and the controller speaks that word **as a whole**
+  hand (default 5.0 s) and the controller speaks that word **as a whole**
   immediately. ``tts.speak`` never blocks, so this stays inside the frame budget.
 * **Keyboard path** -- one :meth:`SpeechController.type_letter` call per key
   press. Each key is seen as a held sign (simulated hold time), and the word is
@@ -171,7 +171,7 @@ class SpeechController:
             to the speech engine on this frame, or ``None``.
 
         A word is spoken once, on the single frame where ``completed_word`` is
-        set (after ``auto_space_time`` with no hand, default 2.0 s, or after a
+        set (after ``auto_space_time`` with no hand, default 5.0 s, or after a
         manual :meth:`finish_word` on the previous frame). Individual letters
         are never spoken.
         """

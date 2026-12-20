@@ -236,13 +236,13 @@ def _fresh_fakes():
 def test_camera_letters_build_word_and_speak_it_once_after_auto_space():
     scenario = _Scenario([])
     # 34 raw frames per letter at 20 FPS: the voter needs 6 votes to settle,
-    # then WordBuilder holds for 0.8 s. 70 empty frames = 3.5 s of no hand.
+    # then WordBuilder holds for 0.8 s. 130 empty frames = 6.5 s of no hand.
     for _ in range(34):
         scenario.frame("H")
     for _ in range(34):
         scenario.frame("I")
-    for i in range(70):
-        scenario.frame(None, key=ord("q") if i == 69 else 255)
+    for i in range(130):
+        scenario.frame(None, key=ord("q") if i == 129 else 255)
 
     main = _load_main_with(scenario)
     main.main()

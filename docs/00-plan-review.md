@@ -222,5 +222,5 @@ agree the measurement protocol with them early (see Phase 5 in the task plan).
 | D2 | Who owns letter-level debouncing | Person 2 + you | Person 2 owns the box, you own the letter |
 | D3 | J/Z policy | Person 1 | 24 classes, documented limitation |
 | D4 | Does `update()` take `confidence` | Person 2 | Yes, keyword-only, default 1.0 |
-| D5 | Auto-space on or off during the demo | you | On, 2.0 s — it makes the demo legible |
+| D5 | Auto-space on or off during the demo | you | On, 5.0 s — wider than the first 2.0 s so a pause between letters does not cut the word |
 | D6 | `backspace()` return value | you + Person 3 | Resulting sentence |
