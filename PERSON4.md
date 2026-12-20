@@ -1,4 +1,4 @@
-# Real-Time ASL Alphabet Translator — Person 4 scope (branch `taufiq`)
+# Real-Time ASL Alphabet Translator — Person 4 scope (integrated on `feat/person4-integration`)
 
 Course project (WIG3007). This repository holds the **text, audio and QA** layer:
 
@@ -34,7 +34,7 @@ event loop.
 # Windows, Python 3.14.5 — this exact sequence was run and passed
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r requirements-person4-dev.txt
-.venv/Scripts/python.exe -m pytest -q            # 86 passed
+.venv/Scripts/python.exe -m pytest -q            # 89 passed (86 layer + 3 app wiring)
 .venv/Scripts/python.exe tests/mock_demo.py      # spells + speaks "HELLO WORLD"
 .venv/Scripts/python.exe tests/mock_demo.py --fast --quiet   # instant, silent, no camera
 .venv/Scripts/python.exe tests/mock_demo.py --interactive    # drive it from the keyboard
@@ -44,6 +44,10 @@ python -m venv .venv
 The full app's dependencies (OpenCV, Ultralytics, ONNX Runtime) are owned by Persons 1–3 and live in
 the team's `requirements.txt`. This layer never imports them. On a fresh env, install
 `requirements-person4-dev.txt` on top of the team environment.
+
+To run the full app on the team's integration branch, use the team environment
+(`.venv-app`) with `requirements-person4-dev.txt` installed, plus the trained model
+at `runs/yolov8n_v2/weights/best.pt`.
 
 ## Status
 
@@ -55,6 +59,7 @@ the team's `requirements.txt`. This layer never imports them. On a fresh env, in
 | C — tests + camera-free demo | `tests/` | done, `mock_demo.py` runs end to end; `type_to_voice.py` speaks typed words, 16 tests |
 | D — QA benchmark harness | `src/qa/benchmark_logger.py` | done, 10 tests, writes CSV |
 | E — architecture diagrams | `docs/architecture.md` | done, 3 Mermaid diagrams |
+| Integration — app hookup | `main.py`, `tests/test_main_integration.py` | done: controller replaces the frame-count hold; 3 camera-free wiring tests; 89 passed |
 
 Measured on this machine: `update()` p99 **0.006 ms**, `speak()` max **0.886 ms**, demo held
 **20.1 FPS** with audio live. Details and the recording script are in

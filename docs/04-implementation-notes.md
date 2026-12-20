@@ -164,3 +164,27 @@ trigger a Defender prompt on some machines; it is a false positive caused by
    Recommendation stands: 24 static classes (A–Y, minus J) and document the
    limitation in the report (see `00-plan-review.md`, item B1).
 5. Nothing in this layer needs to change for any of the above.
+
+## 7. Integration status (`feat/person4-integration`)
+
+`main.py` from `origin/feat/integrate-pipeline` now calls the real
+`SpeechController(tts=TTSEngine())` inside `main()`. Its old 12-frame hold counter and
+its own sentence string were removed, so hold timing, duplicate protection,
+auto-space, backspace and clear all happen in `WordBuilder`, and a finished word is
+spoken once by the controller.
+
+- Every camera frame feeds the anti-flicker `stable_label` (never the raw display
+  label), with the frame timestamp and the last known confidence for that label.
+  Toggling `S` still only switches the overlay between smoothed and raw display.
+- Space calls `finish_word()`, Backspace calls `backspace()`, `C` calls `clear()`.
+  `S`, `M` and `Q` keep their original camera/display meanings.
+- `speech.shutdown()`, `cap.release()` and `cv2.destroyAllWindows()` run in `finally`.
+- `tests/test_main_integration.py` replaces the camera, YOLO model, overlay and TTS
+  worker with fakes, then runs the real `main()` with the real stabilizer and Person 4
+  code. It checks one speak per finished word, Space/Backspace/C behaviour, that the
+  displayed sentence and hold progress come from the controller, and shutdown.
+- Verified on Windows: 89 passed in both the Person 4 `.venv` and the team
+  `.venv-app` after installing `requirements-person4-dev.txt` there. A live camera and
+  the trained `best.pt` weights were not available for this check.
+- Still open: `BenchmarkLogger` is not wired into `main.py`; its three lighting CSVs
+  remain a Person 3/QA hookup.
