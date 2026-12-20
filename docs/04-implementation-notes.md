@@ -183,9 +183,10 @@ spoken once by the controller.
   worker with fakes, then runs the real `main()` with the real stabilizer and Person 4
   code. It checks one speak per finished word, Space/Backspace/C behaviour, that the
   displayed sentence and hold progress come from the controller, and shutdown.
-- Verified on Windows: 89 passed in both the Person 4 `.venv` and the team
-  `.venv-app` after installing `requirements-person4-dev.txt` there. A live camera and
-  the trained `best.pt` weights were not available for this check.
+- Verified on Windows: 90 passed in both the Person 4 `.venv` and the team
+  `.venv-app` after installing `requirements-person4-dev.txt` there. The earlier
+  integration baseline was 89 before the new timing test. A live camera and the
+  trained `best.pt` weights were not available for this automated check.
 - **Auto-space delay widened to 5.0 s after live use.** The original 2.0 s pause
   closed words while the user was still forming a sentence. The default in
   `WordBuilder`, the mock demo and `AUTO_SPACE_TIME` in `main.py` are now 5.0 s;
