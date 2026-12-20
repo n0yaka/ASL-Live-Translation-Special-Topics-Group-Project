@@ -1,9 +1,9 @@
 import time
-
 import cv2
 from ultralytics import YOLO
 
 from stabilizer import BoxSmoother, LabelVoter
+from ui import ASLOverlayUI
 
 MODEL_PATH = "runs/yolov8n_v2/weights/best.pt"
 CAMERA = 0
@@ -11,145 +11,183 @@ IMG_SIZE = 416
 CONFIDENCE = 0.5
 HOLD_FRAMES = 12  # frames a letter must be held before it is typed
 
-GREEN = (0, 255, 0)
-ORANGE = (0, 165, 255)
-WHITE = (255, 255, 255)
+RAW_BOX_COLOR = (0, 165, 255)  # Orange (BGR) when anti-flicker is OFF
 
-model = YOLO(MODEL_PATH)
-print("Classes:", list(model.names.values()))
 
-cap = cv2.VideoCapture(CAMERA, cv2.CAP_DSHOW)
-cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+def main() -> None:
+    model = YOLO(MODEL_PATH)
+    print("Classes:", list(model.names.values()))
 
-box_smoother = BoxSmoother()
-voter = LabelVoter()
+    # Use DirectShow on Windows for faster camera startup, with fallback
+    cap = cv2.VideoCapture(CAMERA, cv2.CAP_DSHOW)
+    if not cap.isOpened():
+        cap = cv2.VideoCapture(CAMERA)
+    if not cap.isOpened():
+        raise RuntimeError(
+            "Cannot open webcam (source=0). Close Zoom/Teams/Camera and try again."
+        )
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
-smoothing = True
-sentence = ""
+    box_smoother = BoxSmoother()
+    voter = LabelVoter()
+    ui = ASLOverlayUI()
 
-hold_count = 0
-last_letter = None
-typed = False
+    smoothing = True
+    mirror_frame = True
+    sentence = ""
 
-frames = 0
-raw_changes = 0
-stable_changes = 0
-prev_raw = None
-prev_stable = None
+    hold_count = 0
+    last_letter = None
+    typed = False
+    label_confs = {}
 
-fps = 0
-prev_time = time.time()
+    frames = 0
+    raw_changes = 0
+    stable_changes = 0
+    prev_raw = None
+    prev_stable = None
 
-while True:
-    ret, frame = cap.read()
-    if not ret:
-        print("Cannot read from webcam")
-        break
+    fps = 0.0
+    prev_time = time.time()
 
-    # 1. detect the hand
-    results = model(frame, imgsz=IMG_SIZE, conf=CONFIDENCE, verbose=False)
-    boxes = results[0].boxes
+    print("Live ASL Translator started!")
+    print("Controls: [S] Anti-flicker ON/OFF | [M] Mirror | [SPACE] Space | [BKSP] Delete | [C] Clear | [Q] Quit")
 
-    raw_label = None
-    raw_box = None
-    raw_conf = 0
-    if len(boxes) > 0:
-        best = int(boxes.conf.argmax())
-        raw_label = model.names[int(boxes.cls[best])]
-        raw_box = boxes.xyxy[best].tolist()
-        raw_conf = float(boxes.conf[best])
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            print("Cannot read from webcam")
+            break
 
-    # 2. anti-flicker
-    smooth_box = box_smoother.update(raw_box)
-    stable_label = voter.update(raw_label)
+        # 1. Detect hand on the unflipped frame (matches training orientation)
+        results = model(frame, imgsz=IMG_SIZE, conf=CONFIDENCE, verbose=False)
+        boxes = results[0].boxes
 
-    # 3. count how often the letter changes (for the report)
-    frames += 1
-    if frames > 1:
-        if raw_label != prev_raw:
-            raw_changes += 1
-        if stable_label != prev_stable:
-            stable_changes += 1
-    prev_raw = raw_label
-    prev_stable = stable_label
+        raw_label = None
+        raw_box = None
+        raw_conf = 0.0
+        if len(boxes) > 0:
+            best = int(boxes.conf.argmax())
+            raw_label = model.names[int(boxes.cls[best])]
+            raw_box = boxes.xyxy[best].tolist()
+            raw_conf = float(boxes.conf[best])
+            label_confs[raw_label] = raw_conf
 
-    # 4. type the letter after it is held for HOLD_FRAMES
-    if stable_label == last_letter:
-        hold_count += 1
-    else:
-        last_letter = stable_label
-        hold_count = 0
-        typed = False
+        # 2. Anti-flicker smoothing & majority voting (Person 2)
+        smooth_box = box_smoother.update(raw_box)
+        stable_label = voter.update(raw_label)
 
-    if stable_label is not None and hold_count >= HOLD_FRAMES and not typed:
-        sentence += stable_label
-        typed = True
-        print("Typed:", stable_label)  # text-to-speech can be added here
+        # 3. Track flicker reduction metrics (for project report)
+        frames += 1
+        if frames > 1:
+            if raw_label != prev_raw:
+                raw_changes += 1
+            if stable_label != prev_stable:
+                stable_changes += 1
+        prev_raw = raw_label
+        prev_stable = stable_label
 
-    # 5. draw everything
-    if smoothing:
-        box = smooth_box
-        label = stable_label
-        color = GREEN
-    else:
-        box = raw_box
-        label = raw_label
-        color = ORANGE
+        # 4. Auto-type the stable letter after holding for HOLD_FRAMES
+        if stable_label == last_letter:
+            hold_count += 1
+        else:
+            last_letter = stable_label
+            hold_count = 0
+            typed = False
 
-    frame = cv2.flip(frame, 1)
-    h, w = frame.shape[:2]
+        if stable_label is not None and hold_count >= HOLD_FRAMES and not typed:
+            sentence += stable_label
+            typed = True
+            print("Typed:", stable_label)  # Person 4 TTS / word-builder hooks in here
 
-    if box is not None:
-        # the frame is flipped, so flip the box x values too
-        x1 = int(w - box[2])
-        x2 = int(w - box[0])
-        y1 = int(box[1])
-        y2 = int(box[3])
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-        if label is not None:
-            cv2.putText(frame, f"{label} {raw_conf:.2f}", (x1, max(y1 - 10, 30)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 2)
+        # 5. Select active detection data for UI overlay
+        if smoothing:
+            box = smooth_box
+            label = stable_label
+            display_conf = (
+                raw_conf
+                if (raw_label == stable_label and raw_conf > 0)
+                else label_confs.get(stable_label, 0.0)
+            )
+            box_color = None  # Use confidence-based colors (green/amber/red)
+            status_note = "Anti-flicker: ON | Hold sign to type"
+        else:
+            box = raw_box
+            label = raw_label
+            display_conf = raw_conf
+            box_color = RAW_BOX_COLOR  # Orange highlights raw unsmoothed mode
+            status_note = "Anti-flicker: OFF (RAW mode)"
 
-    now = time.time()
-    fps = 0.9 * fps + 0.1 * (1 / (now - prev_time))
-    prev_time = now
+        # Mirror frame for natural display and mirror box x-coordinates to match
+        if mirror_frame:
+            frame = cv2.flip(frame, 1)
+        h, w = frame.shape[:2]
 
-    fps_color = GREEN if fps >= 15 else (0, 0, 255)
-    cv2.putText(frame, f"FPS: {fps:.1f}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, fps_color, 2)
-    cv2.putText(frame, "Anti-flicker: " + ("ON" if smoothing else "OFF"), (10, 60),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, fps_color, 2)
+        detections = []
+        if box is not None:
+            if mirror_frame:
+                x1 = int(w - box[2])
+                x2 = int(w - box[0])
+            else:
+                x1 = int(box[0])
+                x2 = int(box[2])
+            y1 = int(box[1])
+            y2 = int(box[3])
+            detections.append((x1, y1, x2, y2, label or "", display_conf))
 
-    cv2.rectangle(frame, (0, h - 50), (w, h), (30, 30, 30), -1)
-    cv2.putText(frame, sentence[-40:] + "_", (10, h - 15), cv2.FONT_HERSHEY_SIMPLEX, 1.0, WHITE, 2)
+        # Smoothed FPS calculation (guarded against zero division)
+        now = time.time()
+        dt = max(now - prev_time, 1e-6)
+        instant_fps = 1.0 / dt
+        fps = instant_fps if frames == 1 else (0.9 * fps + 0.1 * instant_fps)
+        prev_time = now
 
-    # orange bar shows how long until the letter is typed
-    if stable_label is not None and not typed:
-        bar = int(w * min(hold_count / HOLD_FRAMES, 1))
-        cv2.rectangle(frame, (0, h - 55), (bar, h - 50), ORANGE, -1)
+        hold_progress = (
+            min(hold_count / HOLD_FRAMES, 1.0)
+            if (stable_label is not None and not typed)
+            else 0.0
+        )
 
-    cv2.imshow("ASL Translator", frame)
+        # Render full HUD via UI module (Simon's ui/overlay_ui.py)
+        rendered = ui.render(
+            frame=frame,
+            detections=detections,
+            fps=fps,
+            formed_text=sentence,
+            status_note=status_note,
+            hold_progress=hold_progress,
+            box_color=box_color,
+        )
 
-    # 6. keyboard
-    key = cv2.waitKey(1) & 0xFF
-    if key == ord("q") or key == 27:
-        break
-    elif key == ord("s"):
-        smoothing = not smoothing
-    elif key == ord(" "):
-        sentence += " "
-    elif key == 8:  # backspace
-        sentence = sentence[:-1]
-    elif key == ord("c"):
-        sentence = ""
+        cv2.imshow(ui.window_name, rendered)
 
-cap.release()
-cv2.destroyAllWindows()
+        # 6. Keyboard controls
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q") or key == 27:
+            break
+        elif key == ord("s"):
+            smoothing = not smoothing
+        elif key == ord("m"):
+            mirror_frame = not mirror_frame
+        elif key == 32:  # SPACE
+            sentence += " "
+        elif key in (8, 127):  # BACKSPACE
+            sentence = sentence[:-1]
+        elif key == ord("c"):
+            sentence = ""
 
-print("\n--- Summary ---")
-print(f"Frames: {frames}")
-print(f"Last FPS: {fps:.1f}")
-print(f"Raw letter changes: {raw_changes}")
-print(f"Stable letter changes: {stable_changes}")
-if raw_changes > 0:
-    print(f"Flicker reduced by: {100 * (1 - stable_changes / raw_changes):.0f}%")
-print("Sentence:", sentence)
+    cap.release()
+    cv2.destroyAllWindows()
+
+    print("\n--- Summary ---")
+    print(f"Frames: {frames}")
+    print(f"Last FPS: {fps:.1f}")
+    print(f"Raw letter changes: {raw_changes}")
+    print(f"Stable letter changes: {stable_changes}")
+    if raw_changes > 0:
+        print(f"Flicker reduced by: {100 * (1 - stable_changes / raw_changes):.0f}%")
+    print("Sentence:", sentence)
+
+
+if __name__ == "__main__":
+    main()
