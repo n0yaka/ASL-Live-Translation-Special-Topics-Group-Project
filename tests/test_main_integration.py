@@ -11,6 +11,7 @@ Runs in the Person 4 environment (no OpenCV, torch or numpy needed).
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import sys
 from pathlib import Path
@@ -77,6 +78,9 @@ class _FakeModel:
 
     def __call__(self, frame, **kwargs):
         self.calls += 1
+        scenario = getattr(frame, "scenario", None)
+        if scenario is not None and scenario.inference_delays:
+            scenario.now += scenario.inference_delays.pop(0)
         letter, conf = frame.letter, frame.conf
         if not letter:
             return [SimpleNamespace(boxes=_Boxes([]))]
@@ -148,9 +152,13 @@ class _Scenario:
         self.last_key = 255
         self.released = False
         self.windows_destroyed = 0
+        self.inference_delays: list[float] = []
 
     def frame(self, letter, key=255, conf=0.95, dt=STEP):
         self.frames.append({"letter": letter, "conf": conf, "key": key, "dt": dt})
+
+    def delay_inference(self, seconds):
+        self.inference_delays.append(seconds)
 
     def make_cv2(self):
         scenario = self
@@ -171,7 +179,9 @@ class _Scenario:
                 item = scenario.frames.pop(0)
                 scenario.now += item["dt"]
                 scenario.last_key = item["key"]
-                return True, _Frame(item["letter"], item["conf"])
+                frame = _Frame(item["letter"], item["conf"])
+                frame.scenario = scenario
+                return True, frame
 
             def release(self):
                 scenario.released = True
@@ -315,3 +325,102 @@ def test_engine_is_created_inside_main_not_at_import():
     main.main()
     assert len(_FakeTTS.instances) == 1
     assert _FakeTTS.instances[0].shutdown_calls == 1
+
+
+def test_benchmark_records_after_warmup_and_writes_csv(tmp_path, capsys):
+    scenario = _Scenario([])
+    # A slow first inference must not eat into the warm-up or recorded window.
+    scenario.delay_inference(5.0)
+    for _ in range(45):
+        scenario.frame("H", dt=0.05)
+
+    main = _load_main_with(scenario)
+    output_dir = tmp_path / "benchmarks"
+    main.main(
+        [
+            "--condition",
+            "good_light",
+            "--warmup",
+            "0.2",
+            "--duration",
+            "1.8",
+            "--output-dir",
+            str(output_dir),
+        ]
+    )
+
+    target = output_dir / "good_light_run1.csv"
+    assert target.exists()
+    rows = list(csv.reader(target.open(encoding="utf-8-sig")))
+    assert rows[0][0].startswith("# condition=good_light")
+    assert any(
+        row and row[0].startswith("# hardware=") and "camera 640x480" in row[0]
+        for row in rows
+    )
+    header_index = next(i for i, row in enumerate(rows) if row and row[0] == "frame_index")
+    data = [row for row in rows[header_index + 1 :] if row and row[0].isdigit()]
+    # The slow first frame is excluded by warm-up. Recording then runs for the
+    # full 1.8 s window (about 36 frames at 20 FPS), even though the clock
+    # jumped. Floating-point accumulation can include one frame at the boundary.
+    assert len(data) in (36, 37)
+    assert data[0][1] == "0.000000"
+    assert float(data[-1][1]) == pytest.approx(1.8, abs=0.05)
+    # The committed H reaches the speech path inside the recorded window.
+    assert any(row[5] != "" for row in data)
+    assert "Benchmark CSV:" in capsys.readouterr().out
+    assert scenario.released and scenario.windows_destroyed == 1
+    assert _FakeTTS.instances[0].shutdown_calls == 1
+
+
+def test_benchmark_ended_early_does_not_write_csv(tmp_path, capsys):
+    scenario = _Scenario([])
+    scenario.frame(None, key=ord("q"), dt=0.1)
+
+    main = _load_main_with(scenario)
+    output_dir = tmp_path / "benchmarks"
+    main.main(
+        [
+            "--condition",
+            "low_light",
+            "--warmup",
+            "0",
+            "--duration",
+            "10",
+            "--output-dir",
+            str(output_dir),
+        ]
+    )
+
+    assert not output_dir.exists()
+    assert "no CSV written" in capsys.readouterr().out
+
+
+def test_benchmark_does_not_overwrite_an_earlier_run(tmp_path):
+    output_dir = tmp_path / "benchmarks"
+    output_dir.mkdir()
+    first_run = output_dir / "good_light_run1.csv"
+    first_run.write_text("existing result", encoding="utf-8")
+
+    scenario = _Scenario([])
+    for _ in range(4):
+        scenario.frame(None, dt=0.1)
+
+    main = _load_main_with(scenario)
+    main.main(
+        [
+            "--condition",
+            "good_light",
+            "--warmup",
+            "0",
+            "--duration",
+            "0.2",
+            "--output-dir",
+            str(output_dir),
+        ]
+    )
+
+    assert first_run.read_text(encoding="utf-8") == "existing result"
+    second_run = output_dir / "good_light_run2.csv"
+    assert second_run.exists()
+    rows = list(csv.reader(second_run.open(encoding="utf-8-sig")))
+    assert rows[0][0].startswith("# condition=good_light")

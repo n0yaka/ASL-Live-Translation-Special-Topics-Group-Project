@@ -33,3 +33,22 @@ for box in results[0].boxes:
     confidence = float(box.conf)
     x1, y1, x2, y2 = box.xyxy[0].tolist()
 ```
+
+## 4. Record a live benchmark
+
+Run the live app from the project folder with a condition label:
+
+```powershell
+.venv\Scripts\python.exe main.py --condition good_light
+```
+
+The run discards the first 3 seconds as warm-up, records the next 60 seconds,
+and then closes automatically. Use `--warmup` or `--duration` to change those
+values. The app prints the summary and writes
+`logs\benchmarks\<condition>_run1.csv` (the next run becomes `_run2.csv`, and
+so on). The CSV header records the detected CPU, camera resolution, model input
+size and model path.
+
+For the full comparison, collect three runs for each condition:
+`good_light`, `low_light`, and `cluttered_bg`. Hold letters naturally while each
+run is recording; the app keeps building and speaking words as usual.
